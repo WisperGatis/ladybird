@@ -1356,7 +1356,7 @@ mod tests {
                 input: 0.0,
                 output: 0.0,
             }]),
-            ..valid.clone()
+            ..valid
         });
     }
 
@@ -1401,7 +1401,7 @@ mod tests {
     fn an_unknown_animation_enum_value_is_rejected() {
         let tree = tree_with_every_node_kind();
         let mut bytes = with_animations(tree.clone(), vec![tree.visual_animations()[0].clone()]);
-        let mut tree_without_animations = tree.clone();
+        let mut tree_without_animations = tree;
         tree_without_animations.clear_visual_animations();
         // The target kind is the first byte after the animation count.
         let animation_start = tree_without_animations.to_bytes().len() + 4;
@@ -1906,7 +1906,7 @@ mod tests {
         // The first clip node starts right after the spatial nodes; its kind byte follows its
         // parent and spatial indices.
         let spatial_nodes_size = {
-            let mut probe = tree.clone();
+            let mut probe = tree;
             probe.clip_nodes.clear();
             probe.effect_nodes.clear();
             probe.root_isolation_effect = None;
@@ -1915,7 +1915,7 @@ mod tests {
             probe.to_bytes().len() - header_size - animation_count_size
         };
         let first_clip_kind_offset = header_size + spatial_nodes_size + 4 + 4;
-        let mut bad_clip_kind = bytes.clone();
+        let mut bad_clip_kind = bytes;
         bad_clip_kind[first_clip_kind_offset] = 200;
         assert!(VisualContextTree::from_bytes(&bad_clip_kind).is_none());
     }

@@ -4398,8 +4398,7 @@ impl RoutingRegistry {
         }
         let mut liveness = std::mem::take(&mut self.route_liveness);
         let mut geometry_routes = std::mem::take(&mut self.geometry_routes);
-        for index in 0..self.routes.headers.len() {
-            let header = self.routes.headers[index];
+        for (index, &header) in self.routes.headers.iter().enumerate() {
             let (selector_program, _) = programs.entry_location(header.entry);
             let live = program.rule_can_decide(header.rule)
                 && program.rule_version(header.rule).selector_program == Some(selector_program);

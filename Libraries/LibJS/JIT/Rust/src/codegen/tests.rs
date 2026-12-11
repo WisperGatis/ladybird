@@ -3505,7 +3505,7 @@ mod direct_calls {
         /// was `Function.prototype.call` if `through_call`.
         fn run_dynamic(callee: &mut DynamicCallee, arguments: &[u64], through_call: bool) -> (JitResult, Machine) {
             let (snapshot, compiled) = compile_program_with(&caller(), caller_layout(), &[], |snapshot| {
-                dynamic_runtime(&mut snapshot.runtime, &callee);
+                dynamic_runtime(&mut snapshot.runtime, callee);
                 snapshot.executables[0].feedback.call = vec![CallFeedbackSnapshot {
                     target: Some(CellId(CALL_FUNCTION)),
                     flags: if through_call { 0 } else { 1 },
@@ -3735,7 +3735,7 @@ mod direct_calls {
                 }];
                 // The free lists of size classes 0 to 3: the template's size
                 // class 6 masks to 2.
-                let free_lists = vec![0, 0, free_list.as_mut_ptr() as u64, 0];
+                let free_lists = [0, 0, free_list.as_mut_ptr() as u64, 0];
                 let mut template = vec![6, 64, if case.inline { 48 } else { 0 }, u64::from(case.binds_this)];
                 template.extend([0x1000, 0x1001, 0, 0, 0, 0]);
                 callee
@@ -3896,10 +3896,10 @@ mod direct_calls {
             const RAW_NATIVE_FLAG: u16 = 1 << 7;
             for through_call in [false, true] {
                 let mut callee = DynamicCallee::new(0, 0);
-                let shape = vec![REALM];
+                let shape = [REALM];
                 // Native function index 1, with a bit above the table's index mask that the call stub drops.
-                let native = vec![shape.as_ptr() as u64, u64::from(RAW_NATIVE_FLAG), 0x1_0001];
-                let table = vec![0, 0, fake_native as *const () as u64, 0];
+                let native = [shape.as_ptr() as u64, u64::from(RAW_NATIVE_FLAG), 0x1_0001];
+                let table = [0, 0, fake_native as *const () as u64, 0];
                 let native_value = (u64::from(value::OBJECT_TAG) << 48) | native.as_ptr() as u64;
                 let call_function = (u64::from(value::OBJECT_TAG) << 48) | CALL_FUNCTION;
                 // `a0.call(a2, a1, 10)`: with Function.prototype.call in a0,

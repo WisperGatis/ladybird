@@ -3,7 +3,9 @@
 // literal "GMT" is case-sensitive, and an instant of exactly -1 is rejected as timegm() reports it.
 
 const SHORT_DAY_NAMES: [&[u8]; 7] = [b"Sun", b"Mon", b"Tue", b"Wed", b"Thu", b"Fri", b"Sat"];
-const SHORT_MONTH_NAMES: [&[u8]; 12] = [b"Jan", b"Feb", b"Mar", b"Apr", b"May", b"Jun", b"Jul", b"Aug", b"Sep", b"Oct", b"Nov", b"Dec"];
+const SHORT_MONTH_NAMES: [&[u8]; 12] = [
+    b"Jan", b"Feb", b"Mar", b"Apr", b"May", b"Jun", b"Jul", b"Aug", b"Sep", b"Oct", b"Nov", b"Dec",
+];
 
 struct Cursor<'a> {
     data: &'a [u8],
@@ -23,11 +25,11 @@ impl Cursor<'_> {
     fn consume_name(&mut self, names: &[&[u8]]) -> Option<usize> {
         for (index, name) in names.iter().enumerate() {
             let end = self.position + name.len();
-            if let Some(candidate) = self.data.get(self.position..end) {
-                if candidate.eq_ignore_ascii_case(name) {
-                    self.position = end;
-                    return Some(index);
-                }
+            if let Some(candidate) = self.data.get(self.position..end)
+                && candidate.eq_ignore_ascii_case(name)
+            {
+                self.position = end;
+                return Some(index);
             }
         }
         None
@@ -86,7 +88,10 @@ pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 
 /// Parses an HTTP-date into seconds since the Unix epoch.
 pub fn parse_http_date(input: &[u8]) -> Option<i64> {
-    let mut cursor = Cursor { data: input, position: 0 };
+    let mut cursor = Cursor {
+        data: input,
+        position: 0,
+    };
 
     cursor.consume_name(&SHORT_DAY_NAMES)?;
     cursor.consume_char(b',')?;

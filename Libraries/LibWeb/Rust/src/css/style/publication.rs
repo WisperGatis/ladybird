@@ -3913,7 +3913,6 @@ impl RetainedState {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     /// `owned` says which payloads, and whether the table, the caller hands to the catalog; the
     /// publication says which of those references the catalog took.
     #[allow(clippy::too_many_arguments)]
@@ -5093,6 +5092,114 @@ fn value_computes_without_document_context(value: &StyleValueData) -> bool {
     })
 }
 
+impl StyleEngine {
+    pub(crate) fn end_style_record_view_epoch(&mut self) {
+        self.retained.computed_group_sets.end_style_record_view_epoch();
+        self.reclaim_computed_memory_if_needed();
+    }
+}
+
+impl StyleEngine {
+    pub(super) fn refill_font_request(&mut self, node: StyleNodeID, request: font_resolution::FontRequest) {
+        self.retained.counters.bump(Counter::FontRefillRounds);
+        self.retained.counters.bump(Counter::FontResolutionRequests);
+        // NB: Use resident selector-tree depth for this diagnostic. It is not a flat-tree
+        //     dependency-span proof and must not buy an ancestor traversal just for counting.
+        self.retained.counters.set(
+            Counter::FontRefillBlockedDepth,
+            self.retained
+                .counters
+                .get(Counter::FontRefillBlockedDepth)
+                .max(u64::from(self.tree.depth(node)) + 1),
+        );
+        let resolver = self.host.font_resolver.as_ref().expect("a request has a font resolver");
+        let resolutions = self
+            .retained
+            .font_resolution
+            .as_mut()
+            .expect("a request has a font resolution cache");
+        resolver.refill(resolutions, request);
+    }
+}
+
+impl StyleEngine {
+    /// Establish the document element's font input before the consumer pass. The root's
+    /// remaining properties and pseudos complete in their normal canonical position.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn prepare_root_font_inputs(
+        &mut self,
+        node: StyleNodeID,
+        cascade_winners_are_complete: bool,
+        exact_flipped_rules: Option<FlippedRules>,
+        parent_inputs_moved: ParentInputsMoved,
+        full_drive_reason: Option<FullDriveReason>,
+        scratch: &mut EngineComputedRecordScratch,
+    ) {
+        let inputs = self.document_style_computation_inputs;
+        scratch.root_element_inputs = Some((node, RootFontInputs::from_document(&inputs)));
+        let probe = |state: &mut Self, scratch: &mut EngineComputedRecordScratch| {
+            state.engine_computed_element_record_delta(
+                node,
+                cascade_winners_are_complete,
+                exact_flipped_rules,
+                parent_inputs_moved,
+                full_drive_reason,
+                scratch,
+                FontDriveGoal::RootInputs,
+            )
+        };
+        let mut answer = probe(self, scratch);
+        if let Err(Unanswered::Suspended(Suspension::Font)) = answer {
+            // NB: A root font miss completes at this preparation boundary. Consumers need
+            //     current metrics even when their first records install in this same pass.
+            let request = scratch.font_drive.take_suspended_request();
+            self.refill_font_request(node, request);
+            answer = probe(self, scratch);
+        }
+        // An unproven or refused probe keeps the host's root-metric route.
+        let prepared = match answer {
+            Ok(ElementAnswer::RootInputs(prepared)) => prepared,
+            Ok(ElementAnswer::Delta(_)) | Err(_) => None,
+        };
+        if let Some(root_inputs) = prepared {
+            scratch.root_font_inputs_changed = RootFontInputs::from_document(&inputs) != root_inputs;
+            root_inputs.apply_to(&mut self.document_style_computation_inputs);
+            self.retained.counters.bump(Counter::RootFontInputsPrepared);
+        } else {
+            // NB: Preserve the current host root-metric route. Unproven font inputs do not
+            //     make every descendant wait for the host.
+            self.retained.counters.bump(Counter::RootFontInputsUnprovenFallbacks);
+        }
+        if scratch.font_drive.is_pending_for(node) {
+            scratch.prepared_root_font = Some((node, parent_inputs_moved, std::mem::take(&mut scratch.font_drive)));
+        }
+        self.apply_substitution_effects(scratch);
+    }
+}
+
+impl EngineComputedRecordScratch {
+    /// The scratch of the next wave of a style pass, which drives its rows under what the pass
+    /// moved under every row. What it cached of the rows the host installed since is gone.
+    pub(super) fn for_next_wave(&self) -> Self {
+        Self {
+            document_environment_moved: self.document_environment_moved,
+            viewport_moved: self.viewport_moved,
+            root_font_inputs_changed: self.root_font_inputs_changed,
+            host_applies_animation_plans: true,
+            ..Self::default()
+        }
+    }
+}
+
+/// A walk's scratch is movable to the worker that owns it for the length of that walk, and comes
+/// back at the join. Nothing in it is shared while the walk runs, so `Send` is the whole bound:
+/// the values a half-built record carries are borrowed through `HostShared`, and a frozen
+/// `ComputedLonghandTable` fills its lazy memos atomically.
+const _: () = {
+    const fn assert_send<T: Send>() {}
+    assert_send::<EngineComputedRecordScratch>();
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5138,7 +5245,7 @@ mod tests {
                 engine
                     .retained
                     .custom_property_environments
-                    .retain(identity, Arc::as_ptr(store).cast())
+                    .retain(identity, Arc::as_ptr(store).cast());
             };
         }
         for (node, environment) in [(root, 1), (ancestor, 3), (inheritor, 1)] {
@@ -5703,111 +5810,3 @@ mod tests {
         assert_eq!(engine.computed_group_sets.live_animation_overlay_records(), 1);
     }
 }
-
-impl StyleEngine {
-    pub(crate) fn end_style_record_view_epoch(&mut self) {
-        self.retained.computed_group_sets.end_style_record_view_epoch();
-        self.reclaim_computed_memory_if_needed();
-    }
-}
-
-impl StyleEngine {
-    pub(super) fn refill_font_request(&mut self, node: StyleNodeID, request: font_resolution::FontRequest) {
-        self.retained.counters.bump(Counter::FontRefillRounds);
-        self.retained.counters.bump(Counter::FontResolutionRequests);
-        // NB: Use resident selector-tree depth for this diagnostic. It is not a flat-tree
-        //     dependency-span proof and must not buy an ancestor traversal just for counting.
-        self.retained.counters.set(
-            Counter::FontRefillBlockedDepth,
-            self.retained
-                .counters
-                .get(Counter::FontRefillBlockedDepth)
-                .max(u64::from(self.tree.depth(node)) + 1),
-        );
-        let resolver = self.host.font_resolver.as_ref().expect("a request has a font resolver");
-        let resolutions = self
-            .retained
-            .font_resolution
-            .as_mut()
-            .expect("a request has a font resolution cache");
-        resolver.refill(resolutions, request);
-    }
-}
-
-impl StyleEngine {
-    /// Establish the document element's font input before the consumer pass. The root's
-    /// remaining properties and pseudos complete in their normal canonical position.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn prepare_root_font_inputs(
-        &mut self,
-        node: StyleNodeID,
-        cascade_winners_are_complete: bool,
-        exact_flipped_rules: Option<FlippedRules>,
-        parent_inputs_moved: ParentInputsMoved,
-        full_drive_reason: Option<FullDriveReason>,
-        scratch: &mut EngineComputedRecordScratch,
-    ) {
-        let inputs = self.document_style_computation_inputs;
-        scratch.root_element_inputs = Some((node, RootFontInputs::from_document(&inputs)));
-        let probe = |state: &mut Self, scratch: &mut EngineComputedRecordScratch| {
-            state.engine_computed_element_record_delta(
-                node,
-                cascade_winners_are_complete,
-                exact_flipped_rules,
-                parent_inputs_moved,
-                full_drive_reason,
-                scratch,
-                FontDriveGoal::RootInputs,
-            )
-        };
-        let mut answer = probe(self, scratch);
-        if let Err(Unanswered::Suspended(Suspension::Font)) = answer {
-            // NB: A root font miss completes at this preparation boundary. Consumers need
-            //     current metrics even when their first records install in this same pass.
-            let request = scratch.font_drive.take_suspended_request();
-            self.refill_font_request(node, request);
-            answer = probe(self, scratch);
-        }
-        // An unproven or refused probe keeps the host's root-metric route.
-        let prepared = match answer {
-            Ok(ElementAnswer::RootInputs(prepared)) => prepared,
-            Ok(ElementAnswer::Delta(_)) | Err(_) => None,
-        };
-        if let Some(root_inputs) = prepared {
-            scratch.root_font_inputs_changed = RootFontInputs::from_document(&inputs) != root_inputs;
-            root_inputs.apply_to(&mut self.document_style_computation_inputs);
-            self.retained.counters.bump(Counter::RootFontInputsPrepared);
-        } else {
-            // NB: Preserve the current host root-metric route. Unproven font inputs do not
-            //     make every descendant wait for the host.
-            self.retained.counters.bump(Counter::RootFontInputsUnprovenFallbacks);
-        }
-        if scratch.font_drive.is_pending_for(node) {
-            scratch.prepared_root_font = Some((node, parent_inputs_moved, std::mem::take(&mut scratch.font_drive)));
-        }
-        self.apply_substitution_effects(scratch);
-    }
-}
-
-impl EngineComputedRecordScratch {
-    /// The scratch of the next wave of a style pass, which drives its rows under what the pass
-    /// moved under every row. What it cached of the rows the host installed since is gone.
-    pub(super) fn for_next_wave(&self) -> Self {
-        Self {
-            document_environment_moved: self.document_environment_moved,
-            viewport_moved: self.viewport_moved,
-            root_font_inputs_changed: self.root_font_inputs_changed,
-            host_applies_animation_plans: true,
-            ..Self::default()
-        }
-    }
-}
-
-/// A walk's scratch is movable to the worker that owns it for the length of that walk, and comes
-/// back at the join. Nothing in it is shared while the walk runs, so `Send` is the whole bound:
-/// the values a half-built record carries are borrowed through `HostShared`, and a frozen
-/// `ComputedLonghandTable` fills its lazy memos atomically.
-const _: () = {
-    const fn assert_send<T: Send>() {}
-    assert_send::<EngineComputedRecordScratch>();
-};

@@ -336,7 +336,7 @@ mod tests {
         let input = crate::css::css_tokenizer::TokenizerInput::Utf16(&units);
         // All context fields are booleans, integers, or nullable pointers.
         let context: ParseContext = unsafe { std::mem::zeroed() };
-        let parse = unsafe { parse_shared_stylesheet(input, &context) };
+        let parse = unsafe { parse_shared_stylesheet(input, &raw const context) };
         let rules = crate::css::rule::NativeRuleList::from_parsed(parse);
         let rule = unsafe { &*rust_rule_list_at(&rules, 0) };
         let block = unsafe { &*rust_rule_payload(rule).descriptors };

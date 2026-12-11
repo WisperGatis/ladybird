@@ -1227,7 +1227,7 @@ mod tests {
                     transform(&[(TransformKind::Scale, &[2.0]), (TransformKind::Rotate, &[1.0])]),
                 ),
             ],
-            ..valid.clone()
+            ..valid
         };
         assert!(transform_animation.is_valid());
     }

@@ -180,10 +180,7 @@ fn containment_applies_to_display(arena: &impl PaintRead, node: NodeSlotId, styl
     let is_replaced_box = arena
         .node_kind_if_live(node)
         .is_some_and(node_facts::kind_is_replaced_box);
-    if display.is_inline_outside() && display.is_flow_inside() && !is_replaced_box {
-        return false;
-    }
-    true
+    !(display.is_inline_outside() && display.is_flow_inside() && !is_replaced_box)
 }
 
 pub(crate) fn has_layout_containment(arena: &impl PaintRead, node: NodeSlotId, style: ComputedValuesView<'_>) -> bool {

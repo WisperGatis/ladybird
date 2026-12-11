@@ -142,13 +142,21 @@ pub unsafe extern "C" fn ladybird_asn1_read_length(
 /// Checks that `data` is a DER boolean value (one octet, zero or nonzero).
 #[unsafe(no_mangle)]
 pub extern "C" fn ladybird_asn1_check_boolean(_data: *const u8, length: usize) -> Asn1Status {
-    if length == 1 { Asn1Status::Ok } else { Asn1Status::InvalidValue }
+    if length == 1 {
+        Asn1Status::Ok
+    } else {
+        Asn1Status::InvalidValue
+    }
 }
 
 /// Checks that `data` is a DER null value (empty).
 #[unsafe(no_mangle)]
 pub extern "C" fn ladybird_asn1_check_null(length: usize) -> Asn1Status {
-    if length == 0 { Asn1Status::Ok } else { Asn1Status::InvalidValue }
+    if length == 0 {
+        Asn1Status::Ok
+    } else {
+        Asn1Status::InvalidValue
+    }
 }
 
 /// Checks a DER INTEGER used as an unsigned value: non-empty, minimally encoded, and not negative.
@@ -179,7 +187,11 @@ pub unsafe extern "C" fn ladybird_asn1_check_printable_string(data: *const u8, l
     if data.is_null() && length != 0 {
         return Asn1Status::InvalidValue;
     }
-    let bytes: &[u8] = if length == 0 { &[] } else { unsafe { slice::from_raw_parts(data, length) } };
+    let bytes: &[u8] = if length == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(data, length) }
+    };
     match std::str::from_utf8(bytes) {
         Ok(_) => Asn1Status::Ok,
         Err(_) => Asn1Status::InvalidValue,
@@ -191,7 +203,11 @@ pub unsafe extern "C" fn ladybird_asn1_check_printable_string(data: *const u8, l
 /// # Safety
 /// `data` must be valid for reads of `length` bytes and `unused_bits` must be valid for writes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ladybird_asn1_check_bit_string(data: *const u8, length: usize, unused_bits: *mut u8) -> Asn1Status {
+pub unsafe extern "C" fn ladybird_asn1_check_bit_string(
+    data: *const u8,
+    length: usize,
+    unused_bits: *mut u8,
+) -> Asn1Status {
     if data.is_null() || unused_bits.is_null() || length < 1 {
         return Asn1Status::InvalidValue;
     }
@@ -323,7 +339,10 @@ mod tests {
     #[test]
     fn boolean_and_null_checks() {
         assert_eq!(ladybird_asn1_check_boolean([0xff].as_ptr(), 1), Asn1Status::Ok);
-        assert_eq!(ladybird_asn1_check_boolean([0xff, 0x00].as_ptr(), 2), Asn1Status::InvalidValue);
+        assert_eq!(
+            ladybird_asn1_check_boolean([0xff, 0x00].as_ptr(), 2),
+            Asn1Status::InvalidValue
+        );
         assert_eq!(ladybird_asn1_check_null(0), Asn1Status::Ok);
         assert_eq!(ladybird_asn1_check_null(1), Asn1Status::InvalidValue);
     }
@@ -332,16 +351,28 @@ mod tests {
     fn bit_string_unused_bits() {
         let mut unused = 0u8;
         let data = [0x03, 0xaa];
-        assert_eq!(unsafe { ladybird_asn1_check_bit_string(data.as_ptr(), 2, &mut unused) }, Asn1Status::Ok);
+        assert_eq!(
+            unsafe { ladybird_asn1_check_bit_string(data.as_ptr(), 2, &raw mut unused) },
+            Asn1Status::Ok
+        );
         assert_eq!(unused, 3);
         let data = [0x09, 0xaa];
-        assert_eq!(unsafe { ladybird_asn1_check_bit_string(data.as_ptr(), 2, &mut unused) }, Asn1Status::InvalidValue);
+        assert_eq!(
+            unsafe { ladybird_asn1_check_bit_string(data.as_ptr(), 2, &raw mut unused) },
+            Asn1Status::InvalidValue
+        );
     }
 
     #[test]
     fn printable_string_must_be_utf8() {
-        assert_eq!(unsafe { ladybird_asn1_check_printable_string(b"ok".as_ptr(), 2) }, Asn1Status::Ok);
-        assert_eq!(unsafe { ladybird_asn1_check_printable_string([0xff].as_ptr(), 1) }, Asn1Status::InvalidValue);
+        assert_eq!(
+            unsafe { ladybird_asn1_check_printable_string(b"ok".as_ptr(), 2) },
+            Asn1Status::Ok
+        );
+        assert_eq!(
+            unsafe { ladybird_asn1_check_printable_string([0xff].as_ptr(), 1) },
+            Asn1Status::InvalidValue
+        );
     }
 
     #[test]
@@ -350,7 +381,15 @@ mod tests {
         let data = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
         let mut out = [0u32; 16];
         let mut count = 0usize;
-        let status = unsafe { ladybird_asn1_decode_object_identifier(data.as_ptr(), data.len(), out.as_mut_ptr(), out.len(), &mut count) };
+        let status = unsafe {
+            ladybird_asn1_decode_object_identifier(
+                data.as_ptr(),
+                data.len(),
+                out.as_mut_ptr(),
+                out.len(),
+                &raw mut count,
+            )
+        };
         assert_eq!(status, Asn1Status::Ok);
         assert_eq!(&out[..count], &[1, 2, 840, 113549, 1, 1, 1]);
     }
@@ -360,8 +399,30 @@ mod tests {
         let mut out = [0u32; 8];
         let mut count = 0usize;
         let non_minimal = [0x2a, 0x80, 0x01];
-        assert_eq!(unsafe { ladybird_asn1_decode_object_identifier(non_minimal.as_ptr(), non_minimal.len(), out.as_mut_ptr(), out.len(), &mut count) }, Asn1Status::InvalidValue);
+        assert_eq!(
+            unsafe {
+                ladybird_asn1_decode_object_identifier(
+                    non_minimal.as_ptr(),
+                    non_minimal.len(),
+                    out.as_mut_ptr(),
+                    out.len(),
+                    &raw mut count,
+                )
+            },
+            Asn1Status::InvalidValue
+        );
         let unterminated = [0x2a, 0x86];
-        assert_eq!(unsafe { ladybird_asn1_decode_object_identifier(unterminated.as_ptr(), unterminated.len(), out.as_mut_ptr(), out.len(), &mut count) }, Asn1Status::InvalidValue);
+        assert_eq!(
+            unsafe {
+                ladybird_asn1_decode_object_identifier(
+                    unterminated.as_ptr(),
+                    unterminated.len(),
+                    out.as_mut_ptr(),
+                    out.len(),
+                    &raw mut count,
+                )
+            },
+            Asn1Status::InvalidValue
+        );
     }
 }

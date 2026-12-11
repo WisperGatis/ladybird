@@ -20,3 +20,6 @@ debug-validation-errors = []
 
 [build-dependencies]
 cbindgen = "0.29"
+
+[lints]
+workspace = true

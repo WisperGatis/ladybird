@@ -55,7 +55,9 @@ struct CookieParts {
 
 // Matches the CTL characters excluding HTAB: %x00-08 / %x0A-1F / %x7F.
 fn contains_invalid_control_character(input: &[u8]) -> bool {
-    input.iter().any(|&byte| byte <= 0x08 || (0x0a..=0x1f).contains(&byte) || byte == 0x7f)
+    input
+        .iter()
+        .any(|&byte| byte <= 0x08 || (0x0a..=0x1f).contains(&byte) || byte == 0x7f)
 }
 
 // Removes leading and trailing WSP from the range, returning the trimmed range within `input`.
@@ -79,7 +81,11 @@ fn normalize_domain(value: &[u8]) -> Option<Vec<u8>> {
     }
 
     // A leading "." is removed, but a lone "." is kept. See the note in ParsedCookie.cpp.
-    let domain = if value.len() > 1 && value[0] == b'.' { &value[1..] } else { value };
+    let domain = if value.len() > 1 && value[0] == b'.' {
+        &value[1..]
+    } else {
+        value
+    };
     Some(domain.to_ascii_lowercase())
 }
 
@@ -138,12 +144,18 @@ fn parse_cookie_string(input: &[u8]) -> Option<CookieParts> {
         cursor = attribute_end;
 
         // 4-5. Split the cookie-av at the first "=" and remove leading and trailing WSP from both halves.
-        let (name, value) = match input[attribute_start..attribute_end].iter().position(|&byte| byte == b'=') {
+        let (name, value) = match input[attribute_start..attribute_end]
+            .iter()
+            .position(|&byte| byte == b'=')
+        {
             Some(equals) => (
                 trim_range(input, attribute_start..attribute_start + equals),
                 trim_range(input, attribute_start + equals + 1..attribute_end),
             ),
-            None => (trim_range(input, attribute_start..attribute_end), attribute_end..attribute_end),
+            None => (
+                trim_range(input, attribute_start..attribute_end),
+                attribute_end..attribute_end,
+            ),
         };
 
         // 6. If the attribute-value is longer than 1024 octets, ignore the cookie-av.
@@ -156,14 +168,26 @@ fn parse_cookie_string(input: &[u8]) -> Option<CookieParts> {
         let attribute_value = &input[value];
 
         if attribute_name.eq_ignore_ascii_case(b"Expires") {
-            parts.attributes.push(Attribute { kind: AttributeKind::Expires, value: attribute_value.to_vec() });
+            parts.attributes.push(Attribute {
+                kind: AttributeKind::Expires,
+                value: attribute_value.to_vec(),
+            });
         } else if attribute_name.eq_ignore_ascii_case(b"Max-Age") {
-            parts.attributes.push(Attribute { kind: AttributeKind::MaxAge, value: attribute_value.to_vec() });
+            parts.attributes.push(Attribute {
+                kind: AttributeKind::MaxAge,
+                value: attribute_value.to_vec(),
+            });
         } else if attribute_name.eq_ignore_ascii_case(b"Domain") {
             // A non-ASCII domain makes the whole Set-Cookie string invalid.
-            parts.attributes.push(Attribute { kind: AttributeKind::Domain, value: normalize_domain(attribute_value)? });
+            parts.attributes.push(Attribute {
+                kind: AttributeKind::Domain,
+                value: normalize_domain(attribute_value)?,
+            });
         } else if attribute_name.eq_ignore_ascii_case(b"Path") {
-            parts.attributes.push(Attribute { kind: AttributeKind::Path, value: attribute_value.to_vec() });
+            parts.attributes.push(Attribute {
+                kind: AttributeKind::Path,
+                value: attribute_value.to_vec(),
+            });
         } else if attribute_name.eq_ignore_ascii_case(b"Secure") {
             parts.secure = true;
         } else if attribute_name.eq_ignore_ascii_case(b"HttpOnly") {
@@ -193,7 +217,10 @@ pub struct LadybirdHttpCookieParts {
 /// # Safety
 /// `value` must be valid for reads of `length` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ladybird_http_contains_invalid_cookie_control_character(value: *const u8, length: usize) -> bool {
+pub unsafe extern "C" fn ladybird_http_contains_invalid_cookie_control_character(
+    value: *const u8,
+    length: usize,
+) -> bool {
     match unsafe { bytes_from_raw(value, length) } {
         Some(bytes) => contains_invalid_control_character(bytes),
         None => false,
@@ -262,19 +289,29 @@ pub unsafe extern "C" fn ladybird_http_parse_cookie_string(
     };
 
     for attribute in &cookie.attributes {
-        unsafe { on_attribute(context, attribute.kind as u8, attribute.value.as_ptr(), attribute.value.len()) };
+        unsafe {
+            on_attribute(
+                context,
+                attribute.kind as u8,
+                attribute.value.as_ptr(),
+                attribute.value.len(),
+            );
+        };
     }
 
     unsafe {
-        ptr::write(parts, LadybirdHttpCookieParts {
-            name_offset: cookie.name.start,
-            name_length: cookie.name.len(),
-            value_offset: cookie.value.start,
-            value_length: cookie.value.len(),
-            same_site: cookie.same_site as u8,
-            secure: cookie.secure,
-            http_only: cookie.http_only,
-        });
+        ptr::write(
+            parts,
+            LadybirdHttpCookieParts {
+                name_offset: cookie.name.start,
+                name_length: cookie.name.len(),
+                value_offset: cookie.value.start,
+                value_length: cookie.value.len(),
+                same_site: cookie.same_site as u8,
+                secure: cookie.secure,
+                http_only: cookie.http_only,
+            },
+        );
     }
     true
 }
@@ -292,7 +329,10 @@ mod tests {
     }
 
     fn attribute(kind: AttributeKind, value: &str) -> Attribute {
-        Attribute { kind, value: value.as_bytes().to_vec() }
+        Attribute {
+            kind,
+            value: value.as_bytes().to_vec(),
+        }
     }
 
     #[test]
@@ -309,7 +349,7 @@ mod tests {
         let input = "novalue";
         let parts = parse(input).unwrap();
         assert_eq!(parts.name.len(), 0);
-        assert_eq!(text(input, parts.value.clone()), "novalue");
+        assert_eq!(text(input, parts.value), "novalue");
     }
 
     #[test]
@@ -317,7 +357,7 @@ mod tests {
         let input = "=value";
         let parts = parse(input).unwrap();
         assert_eq!(parts.name.len(), 0);
-        assert_eq!(text(input, parts.value.clone()), "value");
+        assert_eq!(text(input, parts.value), "value");
     }
 
     #[test]
@@ -340,7 +380,7 @@ mod tests {
     fn tab_is_allowed() {
         let input = "a=\tb";
         let parts = parse(input).unwrap();
-        assert_eq!(text(input, parts.value.clone()), "b");
+        assert_eq!(text(input, parts.value), "b");
     }
 
     #[test]
@@ -355,7 +395,10 @@ mod tests {
     #[test]
     fn attribute_value_size_is_limited() {
         let within = format!("a=b; Path={}", "x".repeat(1024));
-        assert_eq!(parse(&within).unwrap().attributes, vec![attribute(AttributeKind::Path, &"x".repeat(1024))]);
+        assert_eq!(
+            parse(&within).unwrap().attributes,
+            vec![attribute(AttributeKind::Path, &"x".repeat(1024))]
+        );
 
         let too_long = format!("a=b; Path={}", "x".repeat(1025));
         assert!(parse(&too_long).unwrap().attributes.is_empty());
@@ -364,12 +407,15 @@ mod tests {
     #[test]
     fn attributes_are_reported_in_order() {
         let parts = parse("a=b; Expires=Wed; Max-Age=5; Path=/x; Domain=example.org").unwrap();
-        assert_eq!(parts.attributes, vec![
-            attribute(AttributeKind::Expires, "Wed"),
-            attribute(AttributeKind::MaxAge, "5"),
-            attribute(AttributeKind::Path, "/x"),
-            attribute(AttributeKind::Domain, "example.org"),
-        ]);
+        assert_eq!(
+            parts.attributes,
+            vec![
+                attribute(AttributeKind::Expires, "Wed"),
+                attribute(AttributeKind::MaxAge, "5"),
+                attribute(AttributeKind::Path, "/x"),
+                attribute(AttributeKind::Domain, "example.org"),
+            ]
+        );
     }
 
     #[test]
@@ -424,7 +470,10 @@ mod tests {
 
     #[test]
     fn last_same_site_attribute_wins() {
-        assert_eq!(parse("a=b; SameSite=Lax; SameSite=bogus").unwrap().same_site, SameSite::Default);
+        assert_eq!(
+            parse("a=b; SameSite=Lax; SameSite=bogus").unwrap().same_site,
+            SameSite::Default
+        );
     }
 
     #[test]

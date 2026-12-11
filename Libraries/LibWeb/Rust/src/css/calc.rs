@@ -1755,8 +1755,8 @@ impl CalcNumericType {
     /// The single base type whose entry is 1 while all other entries are 0.
     pub(crate) fn entry_with_value_1_while_all_others_are_0(&self) -> Option<usize> {
         let mut found = None;
-        for i in 0..BASE_TYPE_COUNT {
-            match self.exponents[i] {
+        for (i, &exponent) in self.exponents.iter().enumerate() {
+            match exponent {
                 None | Some(0) => {}
                 Some(1) if found.is_none() => found = Some(i),
                 _ => return None,
@@ -1801,10 +1801,12 @@ impl CalcNumericType {
     /// A type matches <number> if it has no non-zero entries, with the hint
     /// compatible when percentages resolve against a non-number type.
     pub(crate) fn matches_number(&self, resolve_as: Option<ResolveAs>) -> bool {
-        for i in 0..BASE_TYPE_COUNT {
-            if self.exponents[i].is_some() && self.exponents[i] != Some(0) {
-                return false;
-            }
+        if self
+            .exponents
+            .iter()
+            .any(|&exponent| exponent.is_some() && exponent != Some(0))
+        {
+            return false;
         }
         // The percent hint must be null when the context does not allow percentages, percent when
         // they resolve as numbers, and null or the resolved type otherwise, as in matches_number.

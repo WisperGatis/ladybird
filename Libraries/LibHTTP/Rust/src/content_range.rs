@@ -61,7 +61,10 @@ impl Cursor<'_> {
 
 /// Parses a single-byte Content-Range value such as "bytes 0-499/1234" or "bytes 0-499/*".
 pub fn parse_content_range(input: &[u8]) -> Option<ContentRange> {
-    let mut cursor = Cursor { data: input, position: 0 };
+    let mut cursor = Cursor {
+        data: input,
+        position: 0,
+    };
 
     // AD-HOC: The spec wants an '=', but the RFC requires a space (WICG/background-fetch#154).
     cursor.consume_literal(b"bytes ")?;
@@ -82,7 +85,11 @@ pub fn parse_content_range(input: &[u8]) -> Option<ContentRange> {
         return None;
     }
 
-    Some(ContentRange { first_byte_pos, last_byte_pos, complete_length })
+    Some(ContentRange {
+        first_byte_pos,
+        last_byte_pos,
+        complete_length,
+    })
 }
 
 #[cfg(test)]

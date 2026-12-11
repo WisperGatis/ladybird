@@ -201,7 +201,7 @@ pub unsafe extern "C" fn rust_url_basic_parse_with_state_override(
         unsafe {
             modify_url(url, ctx, on_complete, |url| {
                 did_succeed = basic_parse_with_state_override(input, url, state_override, encoding);
-            })
+            });
         };
         did_succeed
     })
@@ -218,7 +218,7 @@ pub unsafe extern "C" fn rust_url_set_username(
 ) {
     abort_on_panic(|| unsafe {
         modify_url(url, ctx, on_complete, |url| url.set_username(username.borrow()));
-    })
+    });
 }
 
 /// # Safety
@@ -232,7 +232,7 @@ pub unsafe extern "C" fn rust_url_set_password(
 ) {
     abort_on_panic(|| unsafe {
         modify_url(url, ctx, on_complete, |url| url.set_password(password.borrow()));
-    })
+    });
 }
 
 /// # Safety
@@ -247,7 +247,7 @@ pub unsafe extern "C" fn rust_url_set_port(
 ) {
     abort_on_panic(|| unsafe {
         modify_url(url, ctx, on_complete, |url| url.set_port(has_port.then_some(port)));
-    })
+    });
 }
 
 /// # Safety
@@ -262,7 +262,7 @@ pub unsafe extern "C" fn rust_url_set_query(
 ) {
     abort_on_panic(|| unsafe {
         modify_url(url, ctx, on_complete, |url| url.set_query(query.borrow()));
-    })
+    });
 }
 
 /// # Safety
@@ -277,7 +277,7 @@ pub unsafe extern "C" fn rust_url_set_fragment(
 ) {
     abort_on_panic(|| unsafe {
         modify_url(url, ctx, on_complete, |url| url.set_fragment(fragment.borrow()));
-    })
+    });
 }
 
 /// # Safety
@@ -291,9 +291,9 @@ pub unsafe extern "C" fn rust_url_set_scheme(
 ) {
     abort_on_panic(|| unsafe {
         modify_url(url, ctx, on_complete, |url| {
-            url.set_scheme(scheme.borrow().unwrap_or(""))
+            url.set_scheme(scheme.borrow().unwrap_or(""));
         });
-    })
+    });
 }
 
 /// # Safety
@@ -309,9 +309,9 @@ pub unsafe extern "C" fn rust_url_set_host(
 ) {
     abort_on_panic(|| unsafe {
         modify_url(url, ctx, on_complete, |url| {
-            url.set_host(kind, host.borrow().unwrap_or(""))
+            url.set_host(kind, host.borrow().unwrap_or(""));
         });
-    })
+    });
 }
 
 /// # Safety
@@ -332,9 +332,9 @@ pub unsafe extern "C" fn rust_url_set_path(
             std::slice::from_raw_parts(segments, segment_count)
         };
         modify_url(url, ctx, on_complete, |url| {
-            url.set_path(segments.iter().map(|segment| segment.borrow().unwrap_or("")))
+            url.set_path(segments.iter().map(|segment| segment.borrow().unwrap_or("")));
         });
-    })
+    });
 }
 
 /// # Safety
@@ -349,9 +349,9 @@ pub unsafe extern "C" fn rust_url_set_opaque_path(
 ) {
     abort_on_panic(|| unsafe {
         modify_url(url, ctx, on_complete, |url| {
-            url.set_opaque_path(path.borrow().unwrap_or(""))
+            url.set_opaque_path(path.borrow().unwrap_or(""));
         });
-    })
+    });
 }
 
 /// # Safety

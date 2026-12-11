@@ -216,14 +216,14 @@ impl CollapsedBorderGrid {
             },
             source_order,
         };
-        for row in row_start + 1..row_end {
-            for column in column_start..column_end {
-                self.horizontal_lines[row][column] = hidden;
+        for row in self.horizontal_lines.iter_mut().take(row_end).skip(row_start + 1) {
+            for line in row.iter_mut().take(column_end).skip(column_start) {
+                *line = hidden;
             }
         }
-        for column in column_start + 1..column_end {
-            for row in row_start..row_end {
-                self.vertical_lines[column][row] = hidden;
+        for column in self.vertical_lines.iter_mut().take(column_end).skip(column_start + 1) {
+            for line in column.iter_mut().take(row_end).skip(row_start) {
+                *line = hidden;
             }
         }
     }
@@ -2288,8 +2288,8 @@ impl<'pass> TableFormattingContext<'pass> {
         for column in self.table_columns() {
             let end = (column_index + self.table_column_span(column)).min(self.columns.len());
             if self.column_is_collapsed(column) {
-                for index in column_index..end {
-                    self.columns[index].is_collapsed = true;
+                for column in self.columns.iter_mut().take(end).skip(column_index) {
+                    column.is_collapsed = true;
                 }
             }
             column_index = end;

@@ -678,7 +678,7 @@ mod tests {
 
     fn run_table_bytes(runs: &[DisplayListCommandRun]) -> Vec<u8> {
         let mut bytes = vec![0; runs.len() * RUN_SIZE];
-        for (run, out) in runs.iter().zip(bytes.chunks_exact_mut(RUN_SIZE)) {
+        for (run, out) in runs.iter().zip(bytes.as_chunks_mut::<RUN_SIZE>().0) {
             write_run(run, out);
         }
         bytes

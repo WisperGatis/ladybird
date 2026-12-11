@@ -19,7 +19,12 @@ const BITRATES: [[[i16; 16]; 3]; 2] = [
 const SAMPLES_PER_FRAME: [[u16; 3]; 2] = [[1152, 1152, 384], [576, 1152, 384]];
 
 // Indexed [mpeg_version_bits][sampling_index]; version bits are 0b00 (2.5), 0b01 (reserved), 0b10 (2), 0b11 (1).
-const SAMPLING_RATES: [[u32; 4]; 4] = [[11025, 12000, 8000, 0], [0, 0, 0, 0], [22050, 24000, 16000, 0], [44100, 48000, 32000, 0]];
+const SAMPLING_RATES: [[u32; 4]; 4] = [
+    [11025, 12000, 8000, 0],
+    [0, 0, 0, 0],
+    [22050, 24000, 16000, 0],
+    [44100, 48000, 32000, 0],
+];
 
 pub const SYNC_CODE_BIT_COUNT: u32 = 11;
 pub const SYNC_CODE: u32 = 0x7ff;

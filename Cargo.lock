@@ -361,17 +361,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ca20d576e5070044d0a72a9effc2deacf4d6aa650403189d8ea50126483944d"
 
 [[package]]
-name = "cranelift-module"
-version = "0.116.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d55612bebcf16ff7306c8a6f5bdb6d45662b8aa1ee058ecce8807ad87db719b"
-dependencies = [
- "anyhow",
- "cranelift-codegen",
- "cranelift-control",
-]
-
-[[package]]
 name = "cranelift-native"
 version = "0.116.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -828,6 +817,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "libcrypto_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "rustc-demangle",
+]
+
+[[package]]
+name = "libdns_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libgfx_rust"
 version = "0.1.0"
 dependencies = [
@@ -836,6 +841,14 @@ dependencies = [
  "ladybird_allocator",
  "rustc-demangle",
  "yuv",
+]
+
+[[package]]
+name = "libhttp_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "rustc-demangle",
 ]
 
 [[package]]
@@ -904,6 +917,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
+name = "libmedia_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libregex_rust"
 version = "0.1.0"
 dependencies = [
@@ -953,7 +974,6 @@ dependencies = [
  "cbindgen",
  "cranelift-codegen",
  "cranelift-frontend",
- "cranelift-module",
  "cranelift-native",
  "libc",
  "regex",

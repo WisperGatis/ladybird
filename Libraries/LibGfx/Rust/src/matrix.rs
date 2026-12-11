@@ -191,10 +191,10 @@ impl FloatMatrix4x4 {
 
     pub fn adjugate(self) -> Self {
         let mut adjugate = Self::identity();
-        for i in 0..4 {
-            for j in 0..4 {
+        for (j, row) in adjugate.elements.iter_mut().enumerate() {
+            for (i, element) in row.iter_mut().enumerate() {
                 let sign = if (i + j) % 2 == 0 { 1.0 } else { -1.0 };
-                adjugate.elements[j][i] = sign * self.first_minor(i, j);
+                *element = sign * self.first_minor(i, j);
             }
         }
         adjugate

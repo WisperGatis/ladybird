@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn floats_break_ties_toward_the_even_significand_like_dragonbox() {
-        assert_eq!(format_float_like_ak(134.390625), "134.39062");
+        assert_eq!(format_float_like_ak(134.390_63), "134.39062");
         assert_eq!(format_float_like_ak(33555510.0), "33555510");
     }
 }

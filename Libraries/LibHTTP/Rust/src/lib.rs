@@ -13,8 +13,8 @@ mod rust_demangle;
 #[path = "../../../RustPanic.rs"]
 mod rust_panic;
 
-mod cookie;
 mod content_range;
+mod cookie;
 mod cookie_date;
 mod date;
 mod header;
@@ -52,7 +52,10 @@ fn is_token(bytes: &[u8]) -> bool {
 
 fn trim_tabs_and_spaces(bytes: &[u8]) -> &[u8] {
     let start = bytes.iter().position(|&b| !is_tab_or_space(b)).unwrap_or(bytes.len());
-    let end = bytes.iter().rposition(|&b| !is_tab_or_space(b)).map_or(start, |i| i + 1);
+    let end = bytes
+        .iter()
+        .rposition(|&b| !is_tab_or_space(b))
+        .map_or(start, |i| i + 1);
     &bytes[start..end]
 }
 
@@ -203,71 +206,6 @@ pub unsafe extern "C" fn ladybird_http_parse_hsts_header(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn parse(s: &str) -> Option<(u64, bool)> {
-        parse_header(s.as_bytes())
-    }
-
-    #[test]
-    fn max_age_only() {
-        assert_eq!(parse("max-age=31536000"), Some((31536000, false)));
-    }
-
-    #[test]
-    fn include_sub_domains_and_quoted_max_age() {
-        assert_eq!(parse("max-age=\"60\"; includeSubDomains"), Some((60, true)));
-        assert_eq!(parse("includesubdomains; max-age=1"), Some((1, true)));
-    }
-
-    #[test]
-    fn missing_max_age_is_rejected() {
-        assert_eq!(parse("includeSubDomains"), None);
-    }
-
-    #[test]
-    fn duplicate_directives_are_rejected() {
-        assert_eq!(parse("max-age=1; max-age=2"), None);
-        assert_eq!(parse("max-age=1; includeSubDomains; includeSubDomains"), None);
-    }
-
-    #[test]
-    fn value_on_include_sub_domains_is_rejected() {
-        assert_eq!(parse("max-age=1; includeSubDomains=yes"), None);
-    }
-
-    #[test]
-    fn non_digit_max_age_is_rejected() {
-        assert_eq!(parse("max-age=1a"), None);
-        assert_eq!(parse("max-age="), None);
-        assert_eq!(parse("max-age=\"\""), None);
-    }
-
-    #[test]
-    fn huge_max_age_is_clamped() {
-        assert_eq!(parse("max-age=99999999999999999999999999"), Some((MAX_MAX_AGE_SECONDS, false)));
-    }
-
-    #[test]
-    fn unknown_directives_are_ignored() {
-        assert_eq!(parse("max-age=5; preload; foo=bar"), Some((5, false)));
-    }
-
-    #[test]
-    fn bad_quoted_string_is_rejected() {
-        assert_eq!(parse("max-age=\"5"), None);
-        assert_eq!(parse("max-age=\"5\"x"), None);
-    }
-
-    #[test]
-    fn invalid_directive_name_is_rejected() {
-        assert_eq!(parse("max age=5"), None);
-        assert_eq!(parse("=5; max-age=1"), None);
-    }
-}
-
 /// Parses an HTTP-date. Returns false when the value is not a valid date.
 ///
 /// # Safety
@@ -321,7 +259,8 @@ pub unsafe extern "C" fn ladybird_http_parse_content_range(
     has_complete_length: *mut bool,
     complete_length: *mut u64,
 ) -> bool {
-    if data.is_null() || first.is_null() || last.is_null() || has_complete_length.is_null() || complete_length.is_null() {
+    if data.is_null() || first.is_null() || last.is_null() || has_complete_length.is_null() || complete_length.is_null()
+    {
         return false;
     }
     let bytes = unsafe { slice::from_raw_parts(data, length) };
@@ -341,5 +280,73 @@ pub unsafe extern "C" fn ladybird_http_parse_content_range(
             true
         }
         None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(s: &str) -> Option<(u64, bool)> {
+        parse_header(s.as_bytes())
+    }
+
+    #[test]
+    fn max_age_only() {
+        assert_eq!(parse("max-age=31536000"), Some((31536000, false)));
+    }
+
+    #[test]
+    fn include_sub_domains_and_quoted_max_age() {
+        assert_eq!(parse("max-age=\"60\"; includeSubDomains"), Some((60, true)));
+        assert_eq!(parse("includesubdomains; max-age=1"), Some((1, true)));
+    }
+
+    #[test]
+    fn missing_max_age_is_rejected() {
+        assert_eq!(parse("includeSubDomains"), None);
+    }
+
+    #[test]
+    fn duplicate_directives_are_rejected() {
+        assert_eq!(parse("max-age=1; max-age=2"), None);
+        assert_eq!(parse("max-age=1; includeSubDomains; includeSubDomains"), None);
+    }
+
+    #[test]
+    fn value_on_include_sub_domains_is_rejected() {
+        assert_eq!(parse("max-age=1; includeSubDomains=yes"), None);
+    }
+
+    #[test]
+    fn non_digit_max_age_is_rejected() {
+        assert_eq!(parse("max-age=1a"), None);
+        assert_eq!(parse("max-age="), None);
+        assert_eq!(parse("max-age=\"\""), None);
+    }
+
+    #[test]
+    fn huge_max_age_is_clamped() {
+        assert_eq!(
+            parse("max-age=99999999999999999999999999"),
+            Some((MAX_MAX_AGE_SECONDS, false))
+        );
+    }
+
+    #[test]
+    fn unknown_directives_are_ignored() {
+        assert_eq!(parse("max-age=5; preload; foo=bar"), Some((5, false)));
+    }
+
+    #[test]
+    fn bad_quoted_string_is_rejected() {
+        assert_eq!(parse("max-age=\"5"), None);
+        assert_eq!(parse("max-age=\"5\"x"), None);
+    }
+
+    #[test]
+    fn invalid_directive_name_is_rejected() {
+        assert_eq!(parse("max age=5"), None);
+        assert_eq!(parse("=5; max-age=1"), None);
     }
 }

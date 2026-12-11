@@ -10,82 +10,6 @@ use crate::css::property_metadata::{longhands_for_shorthand, property_id};
 use crate::css::style_value::{RetainedPropertyIdList, RetainedStyleValueData, RetainedStyleValueDataList};
 use std::borrow::Cow;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn serialize_shorthands_and_calculated_transforms_without_cpp_on_a_worker() {
-        std::thread::spawn(|| {
-            for (property, source, expected) in [
-                (
-                    property_id::ANIMATION,
-                    "2s ease 1s 3 alternate both paused 雪",
-                    "2s 1s 3 alternate both paused 雪",
-                ),
-                (
-                    property_id::ANIMATION,
-                    "1s linear linear, 2s ease-in 雨",
-                    "1s linear linear, 2s ease-in 雨",
-                ),
-                (
-                    property_id::TRANSITION,
-                    "opacity 1s ease 2s, color 3s linear",
-                    "opacity 1s 2s, color 3s linear",
-                ),
-                (
-                    property_id::SCROLL_TIMELINE,
-                    "--雪 inline, --雨 block",
-                    "--雪 inline, --雨",
-                ),
-                (
-                    property_id::BACKGROUND,
-                    "url(a.png), linear-gradient(red, blue)",
-                    "url(\"a.png\"), linear-gradient(red, blue)",
-                ),
-                (
-                    property_id::MASK,
-                    "url(a.svg) left top / 20px 30px no-repeat padding-box no-clip",
-                    "url(\"a.svg\") left top / 20px 30px no-repeat padding-box no-clip",
-                ),
-                (property_id::BORDER, "1px solid red", "1px solid red"),
-                (property_id::BORDER_BLOCK, "1px solid red", "1px solid red"),
-                (property_id::BORDER_INLINE, "medium solid currentcolor", "solid"),
-                (
-                    property_id::FONT,
-                    "italic small-caps bold condensed 20px / 1.5 '雪'",
-                    "italic small-caps bold condensed 20px / 1.5 \"雪\"",
-                ),
-                (
-                    property_id::GRID,
-                    "auto-flow dense 20px / 1fr 2fr",
-                    "auto-flow dense 20px / 1fr 2fr",
-                ),
-                (
-                    property_id::GRID_TEMPLATE,
-                    "[start] '雪 雨' minmax(10px, 1fr) [end] / 1fr 2fr",
-                    "[start] \"雪 雨\" minmax(10px, 1fr) [end] / 1fr 2fr",
-                ),
-                (property_id::ROTATE, "calc(1 + 1) 0 0 30deg", "x 30deg"),
-                (property_id::SCALE, "calc(1 + 1) calc(50%)", "2 0.5"),
-                (
-                    property_id::TRANSFORM,
-                    "scale(0.00001%)",
-                    "scale(1.0000000000000001e-7)",
-                ),
-            ] {
-                let units: Vec<u16> = source.encode_utf16().collect();
-                let value = parse(property, TokenizerInput::Utf16(&units)).unwrap();
-                let result = text(&value, SerializationMode::Normal).unwrap().into_utf16();
-                assert_eq!(result, expected.encode_utf16().collect::<Vec<_>>(), "{source}");
-            }
-            assert_eq!(crate::css::ffi_stats::CPP_CALLBACK_COUNT.get(), 0);
-        })
-        .join()
-        .unwrap();
-    }
-}
-
 fn longhand(value: &StyleValueData, property: u16) -> Option<&StyleValueData> {
     let StyleValueData::Shorthand {
         sub_properties, values, ..
@@ -735,4 +659,80 @@ pub(super) fn serialize(
         Some(())
     })()
     .is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serialize_shorthands_and_calculated_transforms_without_cpp_on_a_worker() {
+        std::thread::spawn(|| {
+            for (property, source, expected) in [
+                (
+                    property_id::ANIMATION,
+                    "2s ease 1s 3 alternate both paused 雪",
+                    "2s 1s 3 alternate both paused 雪",
+                ),
+                (
+                    property_id::ANIMATION,
+                    "1s linear linear, 2s ease-in 雨",
+                    "1s linear linear, 2s ease-in 雨",
+                ),
+                (
+                    property_id::TRANSITION,
+                    "opacity 1s ease 2s, color 3s linear",
+                    "opacity 1s 2s, color 3s linear",
+                ),
+                (
+                    property_id::SCROLL_TIMELINE,
+                    "--雪 inline, --雨 block",
+                    "--雪 inline, --雨",
+                ),
+                (
+                    property_id::BACKGROUND,
+                    "url(a.png), linear-gradient(red, blue)",
+                    "url(\"a.png\"), linear-gradient(red, blue)",
+                ),
+                (
+                    property_id::MASK,
+                    "url(a.svg) left top / 20px 30px no-repeat padding-box no-clip",
+                    "url(\"a.svg\") left top / 20px 30px no-repeat padding-box no-clip",
+                ),
+                (property_id::BORDER, "1px solid red", "1px solid red"),
+                (property_id::BORDER_BLOCK, "1px solid red", "1px solid red"),
+                (property_id::BORDER_INLINE, "medium solid currentcolor", "solid"),
+                (
+                    property_id::FONT,
+                    "italic small-caps bold condensed 20px / 1.5 '雪'",
+                    "italic small-caps bold condensed 20px / 1.5 \"雪\"",
+                ),
+                (
+                    property_id::GRID,
+                    "auto-flow dense 20px / 1fr 2fr",
+                    "auto-flow dense 20px / 1fr 2fr",
+                ),
+                (
+                    property_id::GRID_TEMPLATE,
+                    "[start] '雪 雨' minmax(10px, 1fr) [end] / 1fr 2fr",
+                    "[start] \"雪 雨\" minmax(10px, 1fr) [end] / 1fr 2fr",
+                ),
+                (property_id::ROTATE, "calc(1 + 1) 0 0 30deg", "x 30deg"),
+                (property_id::SCALE, "calc(1 + 1) calc(50%)", "2 0.5"),
+                (
+                    property_id::TRANSFORM,
+                    "scale(0.00001%)",
+                    "scale(1.0000000000000001e-7)",
+                ),
+            ] {
+                let units: Vec<u16> = source.encode_utf16().collect();
+                let value = parse(property, TokenizerInput::Utf16(&units)).unwrap();
+                let result = text(&value, SerializationMode::Normal).unwrap().into_utf16();
+                assert_eq!(result, expected.encode_utf16().collect::<Vec<_>>(), "{source}");
+            }
+            assert_eq!(crate::css::ffi_stats::CPP_CALLBACK_COUNT.get(), 0);
+        })
+        .join()
+        .unwrap();
+    }
 }

@@ -543,7 +543,7 @@ mod tests {
         let view = crate::css::css_tokenizer::TokenizerInput::Utf16(&units);
         // All context fields are booleans, integers, or nullable pointers.
         let context: ParseContext = unsafe { std::mem::zeroed() };
-        let parsed = unsafe { parse_shared_stylesheet(view, &context) };
+        let parsed = unsafe { parse_shared_stylesheet(view, &raw const context) };
         let rules = crate::css::rule::NativeRuleList::from_parsed(parsed);
         let media = MediaList::new(Default::default());
         NativeStyleSheet::new(rules, media)
@@ -721,7 +721,7 @@ mod tests {
             let mut published = Vec::new();
             with_media_width(width, |environment| {
                 let result = source.evaluate_media_queries(environment, state, &mut |identity, holds| {
-                    published.push((identity, holds))
+                    published.push((identity, holds));
                 });
                 assert!(result.any_changed);
                 assert!(!result.sheet_changed);
@@ -775,7 +775,7 @@ mod tests {
         with_media_width(150.0, |environment| {
             let mut published = Vec::new();
             let result = source.evaluate_media_queries(environment, &mut state, &mut |identity, holds| {
-                published.push((identity, holds))
+                published.push((identity, holds));
             });
             assert!(result.any_changed);
             assert!(published.contains(&(target, true)));
@@ -826,7 +826,7 @@ mod tests {
                 !source
                     .evaluate_media_queries(environment, &mut media_state, &mut |_, _| {})
                     .any_changed
-            )
+            );
         });
         assert!(media.iter().all(|list| !list.matches()));
         with_media_width(150.0, |environment| {
@@ -896,7 +896,7 @@ mod tests {
                 !source
                     .evaluate_media_queries(environment, &mut media_state, &mut |_, _| {})
                     .any_changed
-            )
+            );
         });
         assert_eq!(
             visit(true, 50.0).0,
@@ -913,7 +913,7 @@ mod tests {
                 !source
                     .evaluate_media_queries(environment, &mut media_state, &mut |_, _| {})
                     .any_changed
-            )
+            );
         });
     }
 
@@ -947,7 +947,7 @@ mod tests {
         }
         let mut names = Vec::new();
         source.visit_layer_names(&mut "根".encode_utf16().collect(), &mut |name| {
-            names.push(name.to_vec())
+            names.push(name.to_vec());
         });
         let qualified =
             |prefix: &str, name: &[u16]| prefix.encode_utf16().chain(name.iter().copied()).collect::<Vec<_>>();
@@ -1196,7 +1196,10 @@ mod tests {
             let parsed = std::thread::spawn(move || {
                 let context: ParseContext = unsafe { std::mem::zeroed() };
                 let parsed = unsafe {
-                    parse_shared_stylesheet(crate::css::css_tokenizer::TokenizerInput::Utf16(&units), &context)
+                    parse_shared_stylesheet(
+                        crate::css::css_tokenizer::TokenizerInput::Utf16(&units),
+                        &raw const context,
+                    )
                 };
                 assert_eq!(RULE_OWNER_ALLOCATIONS.get(), 0);
                 assert_eq!(DECLARATION_OWNER_ALLOCATIONS.get(), 0);
@@ -1588,7 +1591,7 @@ mod tests {
             for (source, expected) in [("色|item { color: red; }", 1), ("未知|item { color: red; }", 0)] {
                 let units: Vec<_> = source.encode_utf16().collect();
                 let view = crate::css::css_tokenizer::TokenizerInput::Utf16(&units);
-                let parsed = unsafe { parse_shared_stylesheet(view, &context) };
+                let parsed = unsafe { parse_shared_stylesheet(view, &raw const context) };
                 let rules = crate::css::rule::NativeRuleList::from_parsed(parsed);
                 assert_eq!(rules.materialized_rules().len(), expected);
             }

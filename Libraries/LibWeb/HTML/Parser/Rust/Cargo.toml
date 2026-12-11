@@ -11,3 +11,6 @@ ak = { path = "../../../../../AK/Rust" }
 
 [build-dependencies]
 cbindgen = "0.29"
+
+[lints]
+workspace = true

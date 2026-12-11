@@ -484,17 +484,17 @@ impl SlotStorage {
         ffi_stats::count_table_copy(|| {
             let mut slots = 0;
             let mut retains = 0;
-            for index in 0..LONGHAND_COUNT {
+            for (index, slot) in base.slots.iter().enumerate() {
                 if !bitmap_bit(&owned_bits, index) {
                     slots += 1;
-                    retains += u64::from(!base.slots[index].pointer().is_null());
+                    retains += u64::from(!slot.pointer().is_null());
                 }
             }
             (slots, retains)
         });
-        for index in 0..LONGHAND_COUNT {
+        for (index, (slot, base_slot)) in storage.slots.iter_mut().zip(base.slots.iter()).enumerate() {
             if !bitmap_bit(&owned_bits, index) {
-                storage.slots[index] = base.slots[index].clone();
+                *slot = base_slot.clone();
             }
         }
     }
@@ -1642,6 +1642,16 @@ pub unsafe extern "C" fn rust_computed_longhand_table_effective_value(
     unsafe { &*table }.effective_value(unsafe { overlay.as_ref() }, property_id, with_animations)
 }
 
+/// A frozen table is read by every worker that seeds a drive from it, and travels to one inside a
+/// produced record's scratch, so it has to be both. Its lazily-filled memos are the only writes a
+/// shared table sees, and both are atomic (see `MemoizedHashSum` and the `OnceLock`s above).
+const _: () = {
+    const fn assert_sync<T: Sync>() {}
+    const fn assert_send<T: Send>() {}
+    assert_sync::<ComputedLonghandTable>();
+    assert_send::<ComputedLonghandTable>();
+};
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -1891,13 +1901,3 @@ mod tests {
         assert_eq!(resolutions, 1);
     }
 }
-
-/// A frozen table is read by every worker that seeds a drive from it, and travels to one inside a
-/// produced record's scratch, so it has to be both. Its lazily-filled memos are the only writes a
-/// shared table sees, and both are atomic (see `MemoizedHashSum` and the `OnceLock`s above).
-const _: () = {
-    const fn assert_sync<T: Sync>() {}
-    const fn assert_send<T: Send>() {}
-    assert_sync::<ComputedLonghandTable>();
-    assert_send::<ComputedLonghandTable>();
-};

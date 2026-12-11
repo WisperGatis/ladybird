@@ -3631,7 +3631,7 @@ impl TreeBuilder {
         last_node: usize,
     ) {
         unsafe {
-            ladybird_html_parser_reinsert_last_node(insertion_location.parent, insertion_location.offset, last_node)
+            ladybird_html_parser_reinsert_last_node(insertion_location.parent, insertion_location.offset, last_node);
         };
     }
 
@@ -3652,7 +3652,7 @@ impl TreeBuilder {
                 insertion_location.offset,
                 element,
                 queue_custom_element_reactions,
-            )
+            );
         };
     }
 
@@ -3919,7 +3919,7 @@ impl TreeBuilder {
                 insertion_location.offset,
                 data.as_ptr(),
                 data.len(),
-            )
+            );
         }
     }
 

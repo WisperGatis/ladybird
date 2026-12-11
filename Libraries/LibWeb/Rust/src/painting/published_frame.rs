@@ -271,28 +271,22 @@ mod tests {
         let mut link = fragment_tree::FragmentLink::for_test(node);
         link.inset_left = CssPixels::from_integer(10);
         arena.set_committed_fragment_link(arena.data(node), link.clone(), None);
-        arena.paintable_rows_mut().paintable_data_mut(node).offset.x = CssPixels::from_integer(10).into();
+        arena.paintable_rows_mut().paintable_data_mut(node).offset.x = CssPixels::from_integer(10);
         arena.committed_side_data_mut(node).piece_indices = Some([0].into());
 
         let published = arena.publish_rows();
         link.inset_left = CssPixels::from_integer(20);
         arena.set_committed_fragment_link(arena.data(node), link, None);
-        arena.paintable_rows_mut().paintable_data_mut(node).offset.x = CssPixels::from_integer(20).into();
+        arena.paintable_rows_mut().paintable_data_mut(node).offset.x = CssPixels::from_integer(20);
         arena.committed_side_data_mut(node).piece_indices = None;
 
-        assert_eq!(
-            published.paintable_data(node).offset.x,
-            CssPixels::from_integer(10).into()
-        );
+        assert_eq!(published.paintable_data(node).offset.x, CssPixels::from_integer(10));
         assert_eq!(
             published.with_committed_fragment_link(node, |link| link.map(|link| link.inset_left)),
             Some(CssPixels::from_integer(10))
         );
         assert_eq!(published.committed_side_data(node).piece_indices(), [0]);
-        assert_eq!(
-            arena.live_paintable_data(node).offset.x,
-            CssPixels::from_integer(20).into()
-        );
+        assert_eq!(arena.live_paintable_data(node).offset.x, CssPixels::from_integer(20));
         assert_eq!(
             arena.with_committed_fragment_link(node, |link| link.map(|link| link.inset_left)),
             Some(CssPixels::from_integer(20))
@@ -325,7 +319,7 @@ mod tests {
                 continue;
             }
             arena.populate_paintable_row(node);
-            arena.paintable_rows_mut().paintable_data_mut(node).offset.x = CssPixels::from_integer(index as i64).into();
+            arena.paintable_rows_mut().paintable_data_mut(node).offset.x = CssPixels::from_integer(index as i64);
             if index % 2 == 0 {
                 let mut link = fragment_tree::FragmentLink::for_test(node);
                 link.inset_top = CssPixels::from_integer(index as i64);

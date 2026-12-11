@@ -856,6 +856,7 @@ mod tests {
         bytes.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
+    #[expect(clippy::unnecessary_wraps, reason = "the filter inputs are optional")]
     fn boxed(filter: Filter) -> Option<Box<Filter>> {
         Some(Box::new(filter))
     }
@@ -980,7 +981,7 @@ mod tests {
                 "accepted {length} bytes"
             );
         }
-        let mut padded = bytes.clone();
+        let mut padded = bytes;
         padded.push(0);
         assert!(Filter::deserialize(&padded).is_none());
     }

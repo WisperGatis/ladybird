@@ -381,11 +381,10 @@ impl ModuleNamespaceObject {
 
         // 3. Return the list-concatenation of exports and symbolKeys.
         let exports = MarkedVec::with_capacity(vm, namespace_object.exports.len() + symbol_keys.len());
-        for export_index in 0..namespace_object.exports.len() {
-            let export_name = namespace_object.exports[export_index].clone();
+        for export_name in &namespace_object.exports {
             exports.push(Value::from_string(PrimitiveString::create_from_fly_string(
                 vm,
-                &export_name,
+                export_name,
             )));
         }
         for index in 0..symbol_keys.len() {

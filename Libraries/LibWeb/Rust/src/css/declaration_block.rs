@@ -313,7 +313,7 @@ impl DeclarationBlock {
             *state = DeclarationBlockState::Mutable(Rc::new(RefCell::new(DeclarationBlockOwner {
                 data: data.clone(),
                 identity: NEXT_DECLARATION_BLOCK_IDENTITY
-                    .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| value.checked_add(1))
+                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| value.checked_add(1))
                     .expect("declaration block identity overflow"),
                 revision: 0,
             })));
@@ -644,7 +644,7 @@ mod tests {
         let input = crate::css::css_tokenizer::TokenizerInput::Utf16(&units);
         // All context fields are booleans, integers, or nullable pointers.
         let context: ParseContext = unsafe { std::mem::zeroed() };
-        let parse = unsafe { parse_shared_stylesheet(input, &context) };
+        let parse = unsafe { parse_shared_stylesheet(input, &raw const context) };
         let rules = crate::css::rule::NativeRuleList::from_parsed(parse);
         let rule = unsafe { &*rust_rule_list_at(&rules, 0) };
         rule.cascade_declarations().unwrap()
@@ -724,7 +724,7 @@ mod tests {
         let input = crate::css::css_tokenizer::TokenizerInput::Utf16(&units);
         // All context fields are booleans, integers, or nullable pointers.
         let context: ParseContext = unsafe { std::mem::zeroed() };
-        let parse = unsafe { parse_shared_stylesheet(input, &context) };
+        let parse = unsafe { parse_shared_stylesheet(input, &raw const context) };
         let rules = crate::css::rule::NativeRuleList::from_parsed(parse);
         let rule = unsafe { &*rust_rule_list_at(&rules, 0) };
         let children = unsafe { &*rust_rule_children(rule) };

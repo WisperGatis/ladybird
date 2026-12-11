@@ -3,19 +3,27 @@
 
 use crate::date::days_from_civil;
 
-const SHORT_MONTH_NAMES: [&[u8]; 12] = [b"Jan", b"Feb", b"Mar", b"Apr", b"May", b"Jun", b"Jul", b"Aug", b"Sep", b"Oct", b"Nov", b"Dec"];
+const SHORT_MONTH_NAMES: [&[u8]; 12] = [
+    b"Jan", b"Feb", b"Mar", b"Apr", b"May", b"Jun", b"Jul", b"Aug", b"Sep", b"Oct", b"Nov", b"Dec",
+];
 
 // RFC 6265 5.1.1 delimiter: TAB, the space-to-slash range, the colon-to-at range, the bracket-to-backtick range,
 // and the brace-to-tilde range.
 fn is_delimiter(byte: u8) -> bool {
-    byte == 0x09 || (0x20..=0x2f).contains(&byte) || (0x3b..=0x40).contains(&byte) || (0x5b..=0x60).contains(&byte) || (0x7b..=0x7e).contains(&byte)
+    byte == 0x09
+        || (0x20..=0x2f).contains(&byte)
+        || (0x3b..=0x40).contains(&byte)
+        || (0x5b..=0x60).contains(&byte)
+        || (0x7b..=0x7e).contains(&byte)
 }
 
 fn all_digits(token: &[u8]) -> Option<u32> {
     if token.is_empty() || !token.iter().all(u8::is_ascii_digit) {
         return None;
     }
-    token.iter().try_fold(0u32, |acc, &d| acc.checked_mul(10)?.checked_add((d - b'0') as u32))
+    token
+        .iter()
+        .try_fold(0u32, |acc, &d| acc.checked_mul(10)?.checked_add((d - b'0') as u32))
 }
 
 fn parse_time(token: &[u8]) -> Option<(u32, u32, u32)> {
@@ -34,7 +42,10 @@ fn parse_day_of_month(token: &[u8]) -> Option<u32> {
 }
 
 fn parse_month(token: &[u8]) -> Option<u32> {
-    SHORT_MONTH_NAMES.iter().position(|name| token.eq_ignore_ascii_case(name)).map(|i| i as u32 + 1)
+    SHORT_MONTH_NAMES
+        .iter()
+        .position(|name| token.eq_ignore_ascii_case(name))
+        .map(|i| i as u32 + 1)
 }
 
 fn parse_year(token: &[u8]) -> Option<u32> {
@@ -70,28 +81,28 @@ pub fn parse_cookie_date(input: &[u8]) -> Option<i64> {
         if token.is_empty() {
             continue;
         }
-        if time.is_none() {
-            if let Some(value) = parse_time(token) {
-                time = Some(value);
-                continue;
-            }
+        if time.is_none()
+            && let Some(value) = parse_time(token)
+        {
+            time = Some(value);
+            continue;
         }
-        if day_of_month.is_none() {
-            if let Some(value) = parse_day_of_month(token) {
-                day_of_month = Some(value);
-                continue;
-            }
+        if day_of_month.is_none()
+            && let Some(value) = parse_day_of_month(token)
+        {
+            day_of_month = Some(value);
+            continue;
         }
-        if month.is_none() {
-            if let Some(value) = parse_month(token) {
-                month = Some(value);
-                continue;
-            }
+        if month.is_none()
+            && let Some(value) = parse_month(token)
+        {
+            month = Some(value);
+            continue;
         }
-        if year.is_none() {
-            if let Some(value) = parse_year(token) {
-                year = Some(value);
-            }
+        if year.is_none()
+            && let Some(value) = parse_year(token)
+        {
+            year = Some(value);
         }
     }
 

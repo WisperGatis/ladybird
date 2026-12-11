@@ -824,7 +824,7 @@ pub fn resolve_locale(
 
         if let LocaleKey::String(value_string) = &value {
             icu_keywords.push(Keyword {
-                key: key_string.clone(),
+                key: key_string,
                 value: value_string.clone(),
             });
         }

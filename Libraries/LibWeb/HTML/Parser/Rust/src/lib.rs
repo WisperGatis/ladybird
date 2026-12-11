@@ -249,9 +249,8 @@ fn next_token_slow(
     stop_at_insertion_point: bool,
     cdata_allowed: bool,
 ) -> bool {
-    let token = match handle.tokenizer.next_token(stop_at_insertion_point, cdata_allowed) {
-        Some(t) => t,
-        None => return false,
+    let Some(token) = handle.tokenizer.next_token(stop_at_insertion_point, cdata_allowed) else {
+        return false;
     };
 
     // Fast path: Character and EOF tokens only need a few fields.

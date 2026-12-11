@@ -1425,31 +1425,36 @@ unsafe fn copy_construct(group: StyleGroup, payload: *mut c_void, source: *const
     }
 }
 
+/// Generic, so that groups whose values are all `Copy` need no arm of their own.
+unsafe fn drop_payload<T>(payload: *mut c_void) {
+    unsafe { std::ptr::drop_in_place(payload.cast::<T>()) }
+}
+
 unsafe fn destruct(group: StyleGroup, payload: *mut c_void) {
     match group {
-        StyleGroup::InheritedTable => unsafe { std::ptr::drop_in_place(payload as *mut InheritedTableValues) },
-        StyleGroup::InheritedBox => unsafe { std::ptr::drop_in_place(payload as *mut InheritedBoxValues) },
-        StyleGroup::Sizing => unsafe { std::ptr::drop_in_place(payload as *mut SizingValues) },
-        StyleGroup::Alignment => unsafe { std::ptr::drop_in_place(payload as *mut AlignmentValues) },
-        StyleGroup::SVGReset => unsafe { std::ptr::drop_in_place(payload as *mut SVGResetValues) },
-        StyleGroup::Surround => unsafe { std::ptr::drop_in_place(payload as *mut SurroundValues) },
-        StyleGroup::Box => unsafe { std::ptr::drop_in_place(payload as *mut BoxValues) },
-        StyleGroup::Grid => unsafe { std::ptr::drop_in_place(payload as *mut GridValues) },
-        StyleGroup::TextReset => unsafe { std::ptr::drop_in_place(payload as *mut TextResetValues) },
-        StyleGroup::Transform => unsafe { std::ptr::drop_in_place(payload as *mut TransformValues) },
-        StyleGroup::Effects => unsafe { std::ptr::drop_in_place(payload as *mut EffectsValues) },
-        StyleGroup::Anchor => unsafe { std::ptr::drop_in_place(payload as *mut AnchorValues) },
-        StyleGroup::InheritedUI => unsafe { std::ptr::drop_in_place(payload as *mut InheritedUIValues) },
-        StyleGroup::InheritedSVG => unsafe { std::ptr::drop_in_place(payload as *mut InheritedSVGValues) },
-        StyleGroup::InheritedText => unsafe { std::ptr::drop_in_place(payload as *mut InheritedTextValues) },
-        StyleGroup::Animation => unsafe { std::ptr::drop_in_place(payload as *mut AnimationValues) },
-        StyleGroup::Mask => unsafe { std::ptr::drop_in_place(payload as *mut MaskValues) },
-        StyleGroup::Background => unsafe { std::ptr::drop_in_place(payload as *mut BackgroundValues) },
-        StyleGroup::Border => unsafe { std::ptr::drop_in_place(payload as *mut BorderValues) },
-        StyleGroup::Content => unsafe { std::ptr::drop_in_place(payload as *mut ContentValues) },
-        StyleGroup::InheritedList => unsafe { std::ptr::drop_in_place(payload as *mut InheritedListValues) },
-        StyleGroup::MiscReset => unsafe { std::ptr::drop_in_place(payload as *mut MiscResetValues) },
-        StyleGroup::Font => unsafe { std::ptr::drop_in_place(payload as *mut FontValues) },
+        StyleGroup::InheritedTable => unsafe { drop_payload::<InheritedTableValues>(payload) },
+        StyleGroup::InheritedBox => unsafe { drop_payload::<InheritedBoxValues>(payload) },
+        StyleGroup::Sizing => unsafe { drop_payload::<SizingValues>(payload) },
+        StyleGroup::Alignment => unsafe { drop_payload::<AlignmentValues>(payload) },
+        StyleGroup::SVGReset => unsafe { drop_payload::<SVGResetValues>(payload) },
+        StyleGroup::Surround => unsafe { drop_payload::<SurroundValues>(payload) },
+        StyleGroup::Box => unsafe { drop_payload::<BoxValues>(payload) },
+        StyleGroup::Grid => unsafe { drop_payload::<GridValues>(payload) },
+        StyleGroup::TextReset => unsafe { drop_payload::<TextResetValues>(payload) },
+        StyleGroup::Transform => unsafe { drop_payload::<TransformValues>(payload) },
+        StyleGroup::Effects => unsafe { drop_payload::<EffectsValues>(payload) },
+        StyleGroup::Anchor => unsafe { drop_payload::<AnchorValues>(payload) },
+        StyleGroup::InheritedUI => unsafe { drop_payload::<InheritedUIValues>(payload) },
+        StyleGroup::InheritedSVG => unsafe { drop_payload::<InheritedSVGValues>(payload) },
+        StyleGroup::InheritedText => unsafe { drop_payload::<InheritedTextValues>(payload) },
+        StyleGroup::Animation => unsafe { drop_payload::<AnimationValues>(payload) },
+        StyleGroup::Mask => unsafe { drop_payload::<MaskValues>(payload) },
+        StyleGroup::Background => unsafe { drop_payload::<BackgroundValues>(payload) },
+        StyleGroup::Border => unsafe { drop_payload::<BorderValues>(payload) },
+        StyleGroup::Content => unsafe { drop_payload::<ContentValues>(payload) },
+        StyleGroup::InheritedList => unsafe { drop_payload::<InheritedListValues>(payload) },
+        StyleGroup::MiscReset => unsafe { drop_payload::<MiscResetValues>(payload) },
+        StyleGroup::Font => unsafe { drop_payload::<FontValues>(payload) },
     }
 }
 
@@ -4068,6 +4073,17 @@ impl InheritedBoxValues {
     }
 }
 
+pub(crate) fn copy_fieldset_content_alignment(source: &AlignmentValues, target: &mut AlignmentValues) {
+    target.flex_direction = source.flex_direction;
+    target.flex_wrap = source.flex_wrap;
+    target.align_content = source.align_content;
+    target.align_items = source.align_items;
+    target.justify_content = source.justify_content;
+    target.justify_items = source.justify_items;
+    target.row_gap = source.row_gap.clone();
+    target.column_gap = source.column_gap.clone();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4119,15 +4135,4 @@ mod tests {
             style_group_payloads_hash(group_index::INHERITED_TABLE, changed_payload)
         );
     }
-}
-
-pub(crate) fn copy_fieldset_content_alignment(source: &AlignmentValues, target: &mut AlignmentValues) {
-    target.flex_direction = source.flex_direction;
-    target.flex_wrap = source.flex_wrap;
-    target.align_content = source.align_content;
-    target.align_items = source.align_items;
-    target.justify_content = source.justify_content;
-    target.justify_items = source.justify_items;
-    target.row_gap = source.row_gap.clone();
-    target.column_gap = source.column_gap.clone();
 }

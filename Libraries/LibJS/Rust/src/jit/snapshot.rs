@@ -603,8 +603,13 @@ impl SnapshotBuilder<'_> {
             // NB: The bound function, which the code checks the callee against and so embeds, keeps its bound values
             //     alive.
             snapshot.bound_this = bound.bound_this().0;
-            for index in 0..bound_argument_count {
-                snapshot.bound_arguments[index] = bound.bound_argument(index).0;
+            for (index, argument) in snapshot
+                .bound_arguments
+                .iter_mut()
+                .enumerate()
+                .take(bound_argument_count)
+            {
+                *argument = bound.bound_argument(index).0;
             }
             snapshot.bound_argument_count = bound_argument_count as u8;
         }

@@ -8,7 +8,11 @@ pub struct BitReader<'a> {
 
 impl<'a> BitReader<'a> {
     pub fn new(data: &'a [u8]) -> Self {
-        Self { data, bit_position: 0, overrun: false }
+        Self {
+            data,
+            bit_position: 0,
+            overrun: false,
+        }
     }
 
     pub fn read_bits(&mut self, count: u32) -> u32 {

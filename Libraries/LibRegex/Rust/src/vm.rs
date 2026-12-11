@@ -2813,9 +2813,8 @@ impl<'a, I: Input> Vm<'a, I> {
     }
 
     fn same_matcher_loop_suffix_deficit(&self, pc: usize, current_pos: usize, backward: bool) -> Option<u32> {
-        let matcher = match self.program.instructions.get(pc) {
-            Some(Instruction::GreedyLoop { matcher, .. }) => matcher,
-            _ => return None,
+        let Some(Instruction::GreedyLoop { matcher, .. }) = self.program.instructions.get(pc) else {
+            return None;
         };
 
         let suffix_min = self.same_matcher_loop_suffix_min(pc + 1, matcher)?;
@@ -3114,9 +3113,8 @@ impl<'a, I: Input> Vm<'a, I> {
                     // Try to consume one more character.
                     self.pos = pos;
                     if let Some(cp) = self.current_code_point() {
-                        let matcher = match &self.program.instructions[pc as usize] {
-                            Instruction::LazyLoop { matcher, .. } => matcher,
-                            _ => unreachable!(),
+                        let Instruction::LazyLoop { matcher, .. } = &self.program.instructions[pc as usize] else {
+                            unreachable!()
                         };
                         if self.match_simple(cp, matcher) {
                             self.advance_char();

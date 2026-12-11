@@ -887,7 +887,7 @@ mod tests {
     fn a_discarded_publishing_recording_forgets_its_source() {
         let mut slot = RecordingSlot::default();
         let published = Arc::new(RecordingOutput::default());
-        recorder_of(&mut slot).unwrap().published_recording = Some(published.clone());
+        recorder_of(&mut slot).unwrap().published_recording = Some(published);
 
         accept_pending(&mut slot, pending(false));
         slot.discard_pending_recording();

@@ -554,11 +554,7 @@ pub fn should_filter(features: &ImageFeatures) -> bool {
     }
 
     // Too few colors to be a photo: an icon, a logo, line art, text rendered to an image.
-    if features.color_buckets_ratio < LOW_COLOR_COUNT[features.is_colorful as usize] {
-        return true;
-    }
-
-    false
+    features.color_buckets_ratio < LOW_COLOR_COUNT[features.is_colorful as usize]
 }
 
 #[cfg(test)]

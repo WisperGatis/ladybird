@@ -453,14 +453,9 @@ impl LayoutNodeArena {
         let inset = &style.surround().inset;
         let uses_static_position =
             (inset.left.is_auto() && inset.right.is_auto()) || (inset.top.is_auto() && inset.bottom.is_auto());
-        if uses_static_position
+        !(uses_static_position
             && (!inputs.static_position_rect.is_known
-                || inputs.static_position_rect.alignment_derives_from_own_computed_values)
-        {
-            return false;
-        }
-
-        true
+                || inputs.static_position_rect.alignment_derives_from_own_computed_values))
     }
 
     /// Hold back the layout invalidation of a box whose child list gained children until the

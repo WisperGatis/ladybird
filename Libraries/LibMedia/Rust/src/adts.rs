@@ -2,7 +2,9 @@
 
 use crate::bits::BitReader;
 
-const SAMPLING_RATES: [u32; 16] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350, 0, 0, 0];
+const SAMPLING_RATES: [u32; 16] = [
+    96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350, 0, 0, 0,
+];
 
 // Channel configuration zero leaves the channels to a configuration ADTS does not carry, so it is rejected.
 const CHANNEL_COUNTS: [u8; 8] = [0, 1, 2, 3, 4, 5, 6, 8];
@@ -129,7 +131,7 @@ mod tests {
     fn rejects_frame_size_not_larger_than_header() {
         let mut data = valid_header();
         // frame size is 13 bits spanning bytes 3-5; set it to 7 (equal to header size).
-        data[3] = (data[3] & 0xfc) | 0x00;
+        data[3] &= 0xfc;
         data[4] = 0x00;
         data[5] = (data[5] & 0x1f) | (7 << 5);
         assert_eq!(parse(&data), None);

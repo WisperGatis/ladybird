@@ -19,3 +19,6 @@ allocator = ["dep:ladybird_allocator"]
 
 [build-dependencies]
 cbindgen = "0.29"
+
+[lints]
+workspace = true

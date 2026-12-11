@@ -828,7 +828,7 @@ mod tests {
             if held > 0 {
                 marks.merge(StyleNodeID::element(1), true, reasons[held - 1]);
             }
-            marks.set_child_needs(StyleNodeID::element(2), held % 2 == 0);
+            marks.set_child_needs(StyleNodeID::element(2), held.is_multiple_of(2));
         };
         let make_apart = |marks: &mut LayoutTreeUpdateMarks, first: u8, second: u8| {
             marks.merge(StyleNodeID::element(1), true, first);

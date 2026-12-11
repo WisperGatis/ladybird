@@ -1412,7 +1412,7 @@ mod tests {
                     length: units.len(),
                     ..Default::default()
                 },
-                &prefix,
+                &raw const prefix,
                 1,
                 false,
                 false,

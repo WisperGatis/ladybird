@@ -50,7 +50,11 @@ pub struct Mp3FrameHeader {
 /// # Safety
 /// `data` must be valid for reads of `length` bytes, and `out` must be valid for writes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ladybird_media_parse_adts_frame_header(data: *const u8, length: usize, out: *mut AdtsFrameHeader) -> bool {
+pub unsafe extern "C" fn ladybird_media_parse_adts_frame_header(
+    data: *const u8,
+    length: usize,
+    out: *mut AdtsFrameHeader,
+) -> bool {
     if data.is_null() || out.is_null() {
         return false;
     }
@@ -58,16 +62,19 @@ pub unsafe extern "C" fn ladybird_media_parse_adts_frame_header(data: *const u8,
     match adts::parse(bytes) {
         Some(header) => {
             unsafe {
-                ptr::write(out, AdtsFrameHeader {
-                    version: header.version,
-                    audio_object_type: header.audio_object_type,
-                    has_crc: header.has_crc,
-                    sample_rate: header.sample_rate,
-                    channel_count: header.channel_count,
-                    block_count: header.block_count,
-                    sample_count: header.sample_count,
-                    frame_byte_size: header.frame_byte_size,
-                });
+                ptr::write(
+                    out,
+                    AdtsFrameHeader {
+                        version: header.version,
+                        audio_object_type: header.audio_object_type,
+                        has_crc: header.has_crc,
+                        sample_rate: header.sample_rate,
+                        channel_count: header.channel_count,
+                        block_count: header.block_count,
+                        sample_count: header.sample_count,
+                        frame_byte_size: header.frame_byte_size,
+                    },
+                );
             }
             true
         }
@@ -80,7 +87,11 @@ pub unsafe extern "C" fn ladybird_media_parse_adts_frame_header(data: *const u8,
 /// # Safety
 /// `data` must be valid for reads of `length` bytes, and `out` must be valid for writes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ladybird_media_parse_mp3_frame_header(data: *const u8, length: usize, out: *mut Mp3FrameHeader) -> bool {
+pub unsafe extern "C" fn ladybird_media_parse_mp3_frame_header(
+    data: *const u8,
+    length: usize,
+    out: *mut Mp3FrameHeader,
+) -> bool {
     if data.is_null() || out.is_null() {
         return false;
     }
@@ -88,15 +99,18 @@ pub unsafe extern "C" fn ladybird_media_parse_mp3_frame_header(data: *const u8, 
     match mp3::parse(bytes) {
         Some(header) => {
             unsafe {
-                ptr::write(out, Mp3FrameHeader {
-                    version: header.version,
-                    layer: header.layer,
-                    has_crc: header.has_crc,
-                    sample_rate: header.sample_rate,
-                    channel_count: header.channel_count,
-                    sample_count: header.sample_count,
-                    frame_byte_size: header.frame_byte_size,
-                });
+                ptr::write(
+                    out,
+                    Mp3FrameHeader {
+                        version: header.version,
+                        layer: header.layer,
+                        has_crc: header.has_crc,
+                        sample_rate: header.sample_rate,
+                        channel_count: header.channel_count,
+                        sample_count: header.sample_count,
+                        frame_byte_size: header.frame_byte_size,
+                    },
+                );
             }
             true
         }

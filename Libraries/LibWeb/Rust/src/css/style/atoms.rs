@@ -499,7 +499,7 @@ impl Clone for DocumentAtoms {
             #[cfg(test)]
             available: self.available.clone(),
             #[cfg(test)]
-            next: self.next.clone(),
+            next: self.next,
             sweep_at: self.sweep_at,
         }
     }

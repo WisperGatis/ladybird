@@ -1251,7 +1251,7 @@ impl HtmlTokenizer {
                     Some(cp) if is_whitespace(cp) => {
                         continue;
                     }
-                    Some(0x2F) | Some(0x3E) | None => {
+                    Some(0x2F | 0x3E) | None => {
                         self.reconsume(State::AfterAttributeName);
                         continue;
                     }
@@ -1318,7 +1318,7 @@ impl HtmlTokenizer {
                             self.reconsume(State::AfterAttributeName);
                             continue;
                         }
-                        Some(0x2F) | Some(0x3E) | None => {
+                        Some(0x2F | 0x3E) | None => {
                             self.set_attribute_name();
                             self.reconsume(State::AfterAttributeName);
                             continue;
@@ -2743,7 +2743,7 @@ impl HtmlTokenizer {
                 State::NumericCharacterReference => {
                     self.character_reference_code = 0;
                     match current_input_character {
-                        Some(0x78) | Some(0x58) => {
+                        Some(0x78 | 0x58) => {
                             // 'x' or 'X'
                             self.temporary_buffer.push(current_input_character.unwrap());
                             self.state = State::HexadecimalCharacterReferenceStart;

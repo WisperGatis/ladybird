@@ -3860,7 +3860,7 @@ mod tests {
             parses.clone(),
         ));
         parse_started.wait();
-        let second = std::thread::spawn(parse(None, source.clone(), parses.clone()));
+        let second = std::thread::spawn(parse(None, source, parses.clone()));
         // The second worker waits for the first's parse rather than starting its own.
         std::thread::sleep(std::time::Duration::from_millis(50));
         assert_eq!(parses.load(Ordering::SeqCst), 1);
@@ -3924,7 +3924,7 @@ mod tests {
         assert_eq!(super::rust_css_syntax_root_count(&parse), 2);
         super::rust_css_syntax_visit_diagnostics(&parse, diagnostic);
         super::rust_css_syntax_visit_declaration_errors(&parse, declaration);
-        let rules = unsafe { std::rc::Rc::from_raw(super::rust_css_syntax_native_rules(&*parse)) };
+        let rules = unsafe { std::rc::Rc::from_raw(super::rust_css_syntax_native_rules(&raw const *parse)) };
         assert_eq!(crate::css::rule::rust_rule_list_count(&rules), 1);
     }
 

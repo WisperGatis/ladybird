@@ -826,6 +826,34 @@ impl crate::stage_thread::Flown for Landing {
     type JoinRight = ForcedRead;
 }
 
+/// A fork of a document's render state. See [`RenderState::fork`]. Nothing the host holds names it, so it drops whatever
+/// it holds.
+pub(crate) struct RenderFork(std::mem::ManuallyDrop<RenderState>);
+
+impl std::ops::Deref for RenderFork {
+    type Target = RenderState;
+
+    fn deref(&self) -> &RenderState {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for RenderFork {
+    fn deref_mut(&mut self) -> &mut RenderState {
+        &mut self.0
+    }
+}
+
+impl Drop for RenderFork {
+    fn drop(&mut self) {
+        // SAFETY: The fork is not used again.
+        let RenderState { arena, engine, .. } = unsafe { std::mem::ManuallyDrop::take(&mut self.0) };
+        drop(arena);
+        // SAFETY: The fork made the handle, and the arena that linked it is gone.
+        drop(unsafe { engine.destroy() });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -892,7 +920,7 @@ mod tests {
             queue.push(
                 ArenaChange::Paint(PaintChange::SetReplacedPaintFacts { target, facts }),
                 |_| {},
-            )
+            );
         };
         let queued_facts = || -> Vec<ReplacedPaintFacts> {
             queue
@@ -1125,33 +1153,5 @@ mod tests {
         );
         // SAFETY: The host is destroyed once, and nothing reaches it after.
         unsafe { document_host::document_host_destroy(pointer) };
-    }
-}
-
-/// A fork of a document's render state. See [`RenderState::fork`]. Nothing the host holds names it, so it drops whatever
-/// it holds.
-pub(crate) struct RenderFork(std::mem::ManuallyDrop<RenderState>);
-
-impl std::ops::Deref for RenderFork {
-    type Target = RenderState;
-
-    fn deref(&self) -> &RenderState {
-        &self.0
-    }
-}
-
-impl std::ops::DerefMut for RenderFork {
-    fn deref_mut(&mut self) -> &mut RenderState {
-        &mut self.0
-    }
-}
-
-impl Drop for RenderFork {
-    fn drop(&mut self) {
-        // SAFETY: The fork is not used again.
-        let RenderState { arena, engine, .. } = unsafe { std::mem::ManuallyDrop::take(&mut self.0) };
-        drop(arena);
-        // SAFETY: The fork made the handle, and the arena that linked it is gone.
-        drop(unsafe { engine.destroy() });
     }
 }

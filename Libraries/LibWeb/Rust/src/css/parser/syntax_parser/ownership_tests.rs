@@ -25,7 +25,7 @@ fn declarations(source: &str) -> crate::css::declaration_block::DeclarationBlock
             &super::tests::parse_context(),
             false,
         ));
-        *Box::from_raw(super::rust_css_syntax_parse_declaration_block(&*parse))
+        *Box::from_raw(super::rust_css_syntax_parse_declaration_block(&raw const *parse))
     }
 }
 
@@ -57,7 +57,7 @@ fn parse_shared_on_worker(source: &'static str) -> Arc<ParsedStyleSheet> {
     std::thread::spawn(move || {
         let source = utf16(source);
         let context = super::tests::parse_context();
-        let parse = || unsafe { parse_shared_stylesheet(TokenizerInput::Utf16(&source), &context) };
+        let parse = || unsafe { parse_shared_stylesheet(TokenizerInput::Utf16(&source), &raw const context) };
         let first = parse();
         let second = parse();
         assert!(Arc::ptr_eq(&first, &second));
@@ -85,7 +85,7 @@ fn builder_constructs_one_rule_tree_with_dense_unique_identities() {
         b"@media all { .parent { & {} color: red; @supports (display: grid) { width: 13px; } } } @font-face { font-family: Test; src: url(font.woff); }",
     );
     let context = super::tests::parse_context();
-    let mut builder = super::SyntaxParseBuilder::new(&context, false);
+    let mut builder = super::SyntaxParseBuilder::new(&raw const context, false);
     builder.append_roots(&rules);
     assert_eq!(builder.rules.len(), 2);
     let mut identities = std::collections::BTreeSet::new();
@@ -762,7 +762,7 @@ fn cache_keys_include_parsing_context_and_replay_side_effects() {
 fn cache_shares_ascii_and_utf16_sources() {
     let source = b".cached { width: 13px }";
     let context = super::tests::parse_context();
-    let ascii = unsafe { parse_shared_stylesheet(TokenizerInput::Ascii(source), &context) };
+    let ascii = unsafe { parse_shared_stylesheet(TokenizerInput::Ascii(source), &raw const context) };
     let wide = parse(&utf16(".cached { width: 13px }"), &context);
     assert!(Arc::ptr_eq(&ascii, &wide));
 }
@@ -840,7 +840,7 @@ fn independent_workers_read_the_same_immutable_graph() {
                 assert_eq!(
                     rust_parsed_selector_list_length(Arc::as_ptr(nested.selector_list.as_ref().unwrap())),
                     1
-                )
+                );
             };
             assert_eq!(
                 *sheet.rules[2].property_rule.as_ref().unwrap().syntax,
@@ -1222,7 +1222,7 @@ fn function_descriptor_blocks_retain_worker_parsed_values() {
             panic!()
         };
         let data = list.descriptor_block.clone().unwrap();
-        let block = unsafe { Box::from_raw(super::rust_css_syntax_parse_descriptor_block(&*parse)) };
+        let block = unsafe { Box::from_raw(super::rust_css_syntax_parse_descriptor_block(&raw const *parse)) };
         assert_eq!(block.data().descriptors.len(), 2);
         assert!(Arc::ptr_eq(
             &data.descriptors[0].value,

@@ -390,7 +390,7 @@ impl NativeStyleSheet {
     pub(crate) fn new(rules: Rc<NativeRuleList>, media: MediaList) -> Rc<Self> {
         Rc::new(Self {
             identity: NEXT_SHEET_IDENTITY
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| value.checked_add(1))
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| value.checked_add(1))
                 .expect("stylesheet identity overflow"),
             rules,
             media,
@@ -667,7 +667,12 @@ mod tests {
         let units: Vec<_> = source.encode_utf16().collect();
         // All fields are booleans, integers, or nullable pointers; zero is an empty parser context.
         let context: ParseContext = unsafe { std::mem::zeroed() };
-        unsafe { parse_shared_stylesheet(crate::css::css_tokenizer::TokenizerInput::Utf16(&units), &context) }
+        unsafe {
+            parse_shared_stylesheet(
+                crate::css::css_tokenizer::TokenizerInput::Utf16(&units),
+                &raw const context,
+            )
+        }
     }
 
     fn sheet(parsed: &std::sync::Arc<ParsedStyleSheet>) -> Rc<NativeStyleSheet> {

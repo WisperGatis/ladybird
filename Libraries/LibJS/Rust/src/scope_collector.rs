@@ -1138,7 +1138,7 @@ impl ScopeCollector {
                 if let Some(parent_index) = records[index].parent {
                     records[parent_index]
                         .identifier_groups
-                        .entry(name.clone())
+                        .entry(name)
                         .or_insert_with(|| IdentifierGroup {
                             captured_by_nested_function: false,
                             used_inside_with_statement: false,
@@ -1263,7 +1263,7 @@ impl ScopeCollector {
                             } else {
                                 let lvi = u32_from_usize(sd.local_variables.len());
                                 sd.local_variables.push(LocalVariable {
-                                    name: name.clone(),
+                                    name,
                                     kind: LocalVarKind::Var,
                                     is_mutable: true,
                                     scope_range: None,
@@ -1278,7 +1278,7 @@ impl ScopeCollector {
                             let kind = local_var_kind.expect("local_var_kind must be set for local variables");
                             let lvi = u32_from_usize(sd.local_variables.len());
                             sd.local_variables.push(LocalVariable {
-                                name: name.clone(),
+                                name,
                                 kind,
                                 is_mutable: group.declaration_kind != Some(DeclarationKind::Const),
                                 scope_range: local_scope_range,

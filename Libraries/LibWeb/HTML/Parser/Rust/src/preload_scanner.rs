@@ -275,7 +275,7 @@ fn process_script(attributes: &[Attribute], callback: &mut impl FnMut(&RustFfiPr
         Some(ScriptType::Module) => RustFfiPreloadScannerAction::ModuleScript,
         // An import map or speculation-rules script with a src attribute only fires an error event, and a script whose
         // type is null never runs — none of them fetch src.
-        Some(ScriptType::ImportMap) | Some(ScriptType::SpeculationRules) | None => return true,
+        Some(ScriptType::ImportMap | ScriptType::SpeculationRules) | None => return true,
     };
     emit_entry(
         callback,
@@ -334,7 +334,7 @@ fn script_type_from_attributes(attributes: &[Attribute]) -> Option<ScriptType> {
     //    Otherwise, el has a non-empty language attribute; let the script block's type string be the concatenation of
     //    "text/" and the value of el's language attribute.
     let type_string: Cow<'_, [u8]> = match (type_attribute, language_attribute) {
-        (Some(""), _) | (None, Some("")) | (None, None) => Cow::Borrowed(b"text/javascript"),
+        (Some(""), _) | (None, Some("") | None) => Cow::Borrowed(b"text/javascript"),
         (Some(type_attribute), _) => Cow::Borrowed(type_attribute.as_bytes().trim_ascii()),
         (None, Some(language)) => Cow::Owned([b"text/".as_slice(), language.as_bytes()].concat()),
     };

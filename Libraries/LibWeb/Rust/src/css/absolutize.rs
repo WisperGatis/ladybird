@@ -80,7 +80,7 @@ mod grid_tests {
                 value => value,
             };
             let same = absolutize_for_test(value);
-            assert!(std::ptr::eq(value, &*same));
+            assert!(std::ptr::eq(value, &raw const *same));
             let mut children = Vec::new();
             let mut retain_child = |child: &RetainedStyleValueData, _: &mut bool| {
                 if child.optional_data().is_some() {

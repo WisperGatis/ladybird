@@ -28,7 +28,10 @@ fn native_rules(source: &str) -> std::rc::Rc<crate::css::rule::NativeRuleList> {
     let units: Vec<_> = source.encode_utf16().collect();
     let context = unsafe { std::mem::zeroed() };
     unsafe {
-        crate::css::rule::NativeRuleList::from_parsed(parse_shared_stylesheet(TokenizerInput::Utf16(&units), &context))
+        crate::css::rule::NativeRuleList::from_parsed(parse_shared_stylesheet(
+            TokenizerInput::Utf16(&units),
+            &raw const context,
+        ))
     }
 }
 
@@ -11811,7 +11814,7 @@ fn engine_atom_reuse_replaces_catalog_text_and_name_forms() {
         value_length,
         case: selector::AttributeCase::Sensitive,
     }));
-    let (first, count) = builder.push_language_ranges(&[&[u16::from(b's'), u16::from(b'v')]]);
+    let (first, count) = builder.push_language_ranges([&[u16::from(b's'), u16::from(b'v')]]);
     let language = builder.push(selector::SelectorOp::Language { first, count });
     let any_namespace = builder.push_feature(selector::FeatureTest::Attribute(selector::AttributeTest {
         name: new_any_namespace,

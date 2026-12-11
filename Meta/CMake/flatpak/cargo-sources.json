@@ -274,13 +274,6 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/cranelift-module/cranelift-module-0.116.1.crate",
-        "sha256": "4d55612bebcf16ff7306c8a6f5bdb6d45662b8aa1ee058ecce8807ad87db719b",
-        "dest": "cargo/vendor/cranelift-module-0.116.1"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/cranelift-native/cranelift-native-0.116.1.crate",
         "sha256": "b8dee82f3f1f2c4cba9177f1cc5e350fe98764379bcd29340caa7b01f85076c7",
         "dest": "cargo/vendor/cranelift-native-0.116.1"
@@ -1285,7 +1278,6 @@
             "echo '{\"files\": {}, \"package\": \"4b2d0d9618275474fbf679dd018ac6e009acbd6ae6850f6a67be33fb3b00b323\"}' > cargo/vendor/cranelift-entity-0.116.1/.cargo-checksum.json",
             "echo '{\"files\": {}, \"package\": \"4fac41e16729107393174b0c9e3730fb072866100e1e64e80a1a963b2e484d57\"}' > cargo/vendor/cranelift-frontend-0.116.1/.cargo-checksum.json",
             "echo '{\"files\": {}, \"package\": \"1ca20d576e5070044d0a72a9effc2deacf4d6aa650403189d8ea50126483944d\"}' > cargo/vendor/cranelift-isle-0.116.1/.cargo-checksum.json",
-            "echo '{\"files\": {}, \"package\": \"4d55612bebcf16ff7306c8a6f5bdb6d45662b8aa1ee058ecce8807ad87db719b\"}' > cargo/vendor/cranelift-module-0.116.1/.cargo-checksum.json",
             "echo '{\"files\": {}, \"package\": \"b8dee82f3f1f2c4cba9177f1cc5e350fe98764379bcd29340caa7b01f85076c7\"}' > cargo/vendor/cranelift-native-0.116.1/.cargo-checksum.json",
             "echo '{\"files\": {}, \"package\": \"97369cbbc041bc366949bc74d34658d6cda5621039731c6310521892a3a20ae0\"}' > cargo/vendor/displaydoc-0.2.5/.cargo-checksum.json",
             "echo '{\"files\": {}, \"package\": \"91622ff5e7162018101f2fea40d6ebf4a78bbe5a49736a2020649edf9693679e\"}' > cargo/vendor/either-1.16.0/.cargo-checksum.json",

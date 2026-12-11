@@ -1195,10 +1195,7 @@ pub fn greater_than_equals(vm: &Vm, lhs: Value, rhs: Value) -> ThrowCompletionOr
     let relation = is_less_than(vm, lhs, rhs, true)?;
 
     // 6. If r is true or undefined, return false. Otherwise, return true.
-    if relation == TriState::Unknown || relation == TriState::True {
-        return Ok(false);
-    }
-    Ok(true)
+    Ok(!(relation == TriState::Unknown || relation == TriState::True))
 }
 
 // 13.10 Relational Operators, https://tc39.es/ecma262/#sec-relational-operators
@@ -1233,10 +1230,7 @@ pub fn less_than_equals(vm: &Vm, lhs: Value, rhs: Value) -> ThrowCompletionOr<bo
     let relation = is_less_than(vm, lhs, rhs, false)?;
 
     // 6. If r is true or undefined, return false. Otherwise, return true.
-    if relation == TriState::True || relation == TriState::Unknown {
-        return Ok(false);
-    }
-    Ok(true)
+    Ok(!(relation == TriState::True || relation == TriState::Unknown))
 }
 
 // 13.12 Binary Bitwise Operators, https://tc39.es/ecma262/#sec-binary-bitwise-operators

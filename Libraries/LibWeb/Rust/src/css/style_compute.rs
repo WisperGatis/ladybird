@@ -7314,7 +7314,8 @@ pub(crate) mod ffi_test_stubs {
         }
         const _: () = assert!(size_of::<Header>() == 24);
         let units = unsafe { std::slice::from_raw_parts(data, length) };
-        static FLY_STRINGS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<Vec<u16>, Box<[u64]>>>> =
+        type FlyStrings = std::collections::HashMap<Vec<u16>, Box<[u64]>>;
+        static FLY_STRINGS: std::sync::LazyLock<std::sync::Mutex<FlyStrings>> =
             std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
         {
             let mut strings = FLY_STRINGS.lock().unwrap();
@@ -7714,9 +7715,9 @@ mod tests {
         let final_percentage = StyleValueData::Percentage { value: 50.0 };
         let values: [*const std::ffi::c_void; 4] = [
             std::ptr::null(),
-            (&percentage as *const StyleValueData).cast(),
-            (&em as *const StyleValueData).cast(),
-            (&final_percentage as *const StyleValueData).cast(),
+            (&raw const percentage).cast(),
+            (&raw const em).cast(),
+            (&raw const final_percentage).cast(),
         ];
         let default_size = CssPixels::from_integer(13);
         let batch = recascade_font_size_batch(
@@ -7749,10 +7750,7 @@ mod tests {
             value: 10.0,
             unit: unit_code("vw") as u8,
         };
-        let values: [*const std::ffi::c_void; 2] = [
-            (&rem as *const StyleValueData).cast(),
-            (&vw as *const StyleValueData).cast(),
-        ];
+        let values: [*const std::ffi::c_void; 2] = [(&raw const rem).cast(), (&raw const vw).cast()];
         let batch = recascade_font_size_batch(
             values.len(),
             |index| values[index],
@@ -7779,7 +7777,7 @@ mod tests {
             value: 2.0,
             unit: unit_code("ex") as u8,
         };
-        let values: [*const std::ffi::c_void; 1] = [(&ex as *const StyleValueData).cast()];
+        let values: [*const std::ffi::c_void; 1] = [(&raw const ex).cast()];
         let batch = recascade_font_size_batch(
             values.len(),
             |index| values[index],

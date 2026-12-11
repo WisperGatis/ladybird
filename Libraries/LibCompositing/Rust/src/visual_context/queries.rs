@@ -1585,16 +1585,6 @@ mod tests {
         in_order.clip_nodes.swap(0, 1);
         in_order.clip_nodes[0].parent = ClipNodeIndex(1);
         in_order.clip_nodes[1].parent = ClipNodeIndex::NONE;
-        ContextRef {
-            clip: ClipNodeIndex(0),
-            effect: EffectNodeIndex::NONE,
-            ..ContextRef::default()
-        };
-        ContextRef {
-            clip: ClipNodeIndex(1),
-            effect: EffectNodeIndex::NONE,
-            ..ContextRef::default()
-        };
 
         let permutation = [0, 6, 5, 4, 3, 2, 1];
         let permuted = permuted_tree(&in_order, &permutation);

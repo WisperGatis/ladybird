@@ -43,15 +43,15 @@ impl Regex {
     /// Compile a regex pattern with the given flags.
     pub fn compile(pattern: &str, flags: Flags) -> Result<Self, parser::Error> {
         let parsed = parser::parse(pattern, flags)?;
-        Self::compile_parsed(parsed, flags)
+        Ok(Self::compile_parsed(parsed, flags))
     }
 
     pub fn compile_chars(pattern: Vec<char>, flags: Flags) -> Result<Self, parser::Error> {
         let parsed = parser::parse_chars(pattern, flags)?;
-        Self::compile_parsed(parsed, flags)
+        Ok(Self::compile_parsed(parsed, flags))
     }
 
-    fn compile_parsed(parsed: Pattern, flags: Flags) -> Result<Self, parser::Error> {
+    fn compile_parsed(parsed: Pattern, flags: Flags) -> Self {
         let mut program = compiler::compile(&parsed);
         Self::resolve_properties(&mut program);
         let required_literal_hint = extract_required_literal_hint(&parsed, flags);
@@ -61,7 +61,7 @@ impl Regex {
         let word_boundary_literal_u16 = extract_word_boundary_literal_u16(&parsed, flags);
         let literal_alt_u16 = extract_literal_alternatives_u16(&parsed, flags);
 
-        Ok(Self {
+        Self {
             program,
             flags,
             hints,
@@ -69,7 +69,7 @@ impl Regex {
             word_boundary_literal_u16,
             literal_alt_u16,
             scratch: RefCell::new(vm::VmScratch::new()),
-        })
+        }
     }
 
     /// Execute the regex, writing captures directly into a provided buffer.
