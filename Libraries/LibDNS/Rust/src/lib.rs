@@ -8,6 +8,9 @@
 // Libraries/LibDNS/Message.cpp. The decoder only reads the message bytes it is given, so it cannot touch memory
 // outside the message, and it bounds every pointer jump so that compression loops terminate.
 
+#[cfg(feature = "allocator")]
+extern crate ladybird_allocator;
+
 #[path = "../../../RustDemangle.rs"]
 mod rust_demangle;
 

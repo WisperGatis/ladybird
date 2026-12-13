@@ -105,7 +105,7 @@ compile_ipc(VideoPresentation/VideoPresentationClient.ipc VideoPresentation/Vide
 compile_ipc(VideoPresentation/VideoPresentationServer.ipc VideoPresentation/VideoPresentationServerEndpoint.h)
 
 ladybird_lib(LibMedia media EXPLICIT_SYMBOL_EXPORT)
-import_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libmedia_rust FFI_HEADER RustFFI.h)
+import_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libmedia_rust FEATURES allocator FFI_HEADER RustFFI.h)
 target_link_libraries(LibMedia PRIVATE libmedia_rust)
 ladybird_hide_rust_crate_symbols(LibMedia libmedia_rust)
 test_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libmedia_rust)
