@@ -5,6 +5,7 @@
  */
 
 pub mod compiler;
+pub mod parser;
 pub mod serialized;
 
 use compiler::CraneliftCompiler;
