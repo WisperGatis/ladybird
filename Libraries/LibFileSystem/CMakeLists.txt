@@ -1,6 +1,6 @@
-set(SOURCES
-   FileSystem.cpp
-)
+import_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libfilesystem_rust FEATURES allocator FFI_HEADER RustFFI.h)
+test_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libfilesystem_rust)
 
-ladybird_lib(LibFileSystem filesystem)
-target_link_libraries(LibFileSystem PRIVATE LibCore)
+# LibFileSystem has no C++ translation units. FileSystem.h wraps the Rust crate in inline functions.
+add_library(LibFileSystem INTERFACE)
+target_link_libraries(LibFileSystem INTERFACE LibCore libfilesystem_rust)
