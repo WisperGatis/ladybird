@@ -69,6 +69,7 @@
 #include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebCommon/Infra/CharacterTypes.h>
 #include <LibWebCommon/MimeSniff/MimeType.h>
+#include <RustFFI.h>
 
 namespace {
 
@@ -278,24 +279,82 @@ Optional<GC::Ref<HTMLDataListElement const>> HTMLInputElement::suggestions_sourc
     return result;
 }
 
+namespace {
+
+// A regular expression compiled by the Rust regex engine, called through its C interface in RustFFI.h.
+class CompiledPatternRegex {
+    AK_MAKE_NONCOPYABLE(CompiledPatternRegex);
+
+public:
+    static Optional<CompiledPatternRegex> compile(Utf16View pattern, RustRegexFlags flags)
+    {
+        unsigned char const* error_ptr = nullptr;
+        size_t error_len = 0;
+
+        RustRegex* regex = nullptr;
+        if (pattern.has_ascii_storage()) {
+            auto ascii = pattern.ascii_span();
+            regex = rust_regex_compile_ascii(reinterpret_cast<unsigned char const*>(ascii.data()), ascii.size(), flags, &error_ptr, &error_len);
+        } else {
+            auto utf16 = pattern.utf16_span();
+            regex = rust_regex_compile(reinterpret_cast<unsigned short const*>(utf16.data()), utf16.size(), flags, &error_ptr, &error_len);
+        }
+        if (error_ptr)
+            rust_regex_free_error(const_cast<unsigned char*>(error_ptr), error_len);
+        if (!regex)
+            return {};
+        return CompiledPatternRegex(regex);
+    }
+
+    CompiledPatternRegex(CompiledPatternRegex&& other)
+        : m_regex(other.m_regex)
+    {
+        other.m_regex = nullptr;
+    }
+
+    ~CompiledPatternRegex()
+    {
+        if (m_regex)
+            rust_regex_free(m_regex);
+    }
+
+    // Returns whether the pattern matches the input, starting the search at start_position.
+    bool matches(Utf16View input, size_t start_position) const
+    {
+        auto slots = (rust_regex_capture_count(m_regex) + 1) * 2;
+        Vector<int> captures;
+        captures.resize(slots);
+
+        int result;
+        if (input.has_ascii_storage()) {
+            auto ascii = input.ascii_span();
+            result = rust_regex_exec_into_ascii(m_regex, reinterpret_cast<uint8_t const*>(ascii.data()), ascii.size(), start_position, captures.data(), slots);
+        } else {
+            auto utf16 = input.utf16_span();
+            result = rust_regex_exec_into(m_regex, reinterpret_cast<unsigned short const*>(utf16.data()), utf16.size(), start_position, captures.data(), slots);
+        }
+        return result == 1;
+    }
+
+private:
+    explicit CompiledPatternRegex(RustRegex* regex)
+        : m_regex(regex)
+    {
+    }
+
+    RustRegex* m_regex { nullptr };
+};
+
 // https://html.spec.whatwg.org/multipage/input.html#compiled-pattern-regular-expression
-Optional<regex::ECMAScriptRegex> HTMLInputElement::compiled_pattern_regular_expression() const
+Optional<CompiledPatternRegex> compiled_pattern_regular_expression(Utf16String const& pattern)
 {
-    // 1. If the element does not have a pattern attribute specified, then return nothing. The element has no compiled pattern regular expression.
-    auto maybe_pattern = get_attribute(HTML::AttributeNames::pattern);
-    if (!maybe_pattern.has_value())
-        return {};
-
-    // 2. Let pattern be the value of the pattern attribute of the element.
-    auto pattern = maybe_pattern.release_value();
-
     // 3. Let regexpCompletion be RegExpCreate(pattern, "v").
-    regex::ECMAScriptCompileFlags compile_flags {};
+    RustRegexFlags compile_flags {};
     compile_flags.unicode_sets = true;
-    auto regexp_completion = regex::ECMAScriptRegex::compile(pattern.utf16_view(), compile_flags);
+    auto regexp_completion = CompiledPatternRegex::compile(pattern.utf16_view(), compile_flags);
 
     // 4. If regexpCompletion is an abrupt completion, then return nothing. The element has no compiled pattern regular expression.
-    if (regexp_completion.is_error())
+    if (!regexp_completion.has_value())
         return {};
 
     // 5. Let anchoredPattern be the string "^(?:", followed by pattern, followed by ")$".
@@ -306,11 +365,10 @@ Optional<regex::ECMAScriptRegex> HTMLInputElement::compiled_pattern_regular_expr
     auto anchored_pattern = anchored_pattern_builder.to_string();
 
     // 6. Return ! RegExpCreate(anchoredPattern, "v").
-    auto anchored = regex::ECMAScriptRegex::compile(anchored_pattern.utf16_view(), compile_flags);
-    if (anchored.is_error())
-        return {};
-    return anchored.release_value();
+    return CompiledPatternRegex::compile(anchored_pattern.utf16_view(), compile_flags);
 }
+
+} // namespace
 
 // https://html.spec.whatwg.org/multipage/input.html#dom-input-files
 GC::Ptr<FileAPI::FileList> HTMLInputElement::files()
@@ -3806,11 +3864,11 @@ bool HTMLInputElement::suffering_from_being_missing() const
 }
 
 // https://html.spec.whatwg.org/multipage/input.html#valid-e-mail-address
-static regex::ECMAScriptRegex& valid_email_address_regex()
+static CompiledPatternRegex& valid_email_address_regex()
 {
-    static NeverDestroyed<regex::ECMAScriptRegex> regex { MUST(regex::ECMAScriptRegex::compile(
+    static NeverDestroyed<CompiledPatternRegex> regex { CompiledPatternRegex::compile(
         "^[a-zA-Z0-9.!#$%&'*+\\/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$"_utf16,
-        regex::ECMAScriptCompileFlags {})) };
+        RustRegexFlags {}).release_value() };
     return *regex;
 }
 
@@ -3832,7 +3890,7 @@ bool HTMLInputElement::suffering_from_a_type_mismatch() const
         // When the multiple attribute is not specified on the element: While the value of the element is neither the
         // empty string nor a single valid email address, the element is suffering from a type mismatch.
         if (!has_attribute(HTML::AttributeNames::multiple))
-            return !input.is_empty() && valid_email_address_regex().exec(input.utf16_view(), 0) != regex::MatchResult::Match;
+            return !input.is_empty() && !valid_email_address_regex().matches(input.utf16_view(), 0);
 
         // When the multiple attribute is specified on the element: While the value of the element is not a valid email
         // address list, the element is suffering from a type mismatch.
@@ -3843,7 +3901,7 @@ bool HTMLInputElement::suffering_from_a_type_mismatch() const
         bool valid = true;
 
         input.for_each_split_view(',', SplitBehavior::Nothing, [&](auto const& address) {
-            if (valid_email_address_regex().exec(address, 0) == regex::MatchResult::Match)
+            if (valid_email_address_regex().matches(address, 0))
                 return IterationDecision::Continue;
 
             valid = false;
@@ -3879,7 +3937,11 @@ bool HTMLInputElement::suffering_from_a_pattern_mismatch() const
     if (value.is_empty())
         return false;
 
-    auto regexp_object = compiled_pattern_regular_expression();
+    auto maybe_pattern = get_attribute(HTML::AttributeNames::pattern);
+    if (!maybe_pattern.has_value())
+        return false;
+
+    auto regexp_object = compiled_pattern_regular_expression(maybe_pattern.value());
     if (!regexp_object.has_value())
         return false;
 
@@ -3888,7 +3950,7 @@ bool HTMLInputElement::suffering_from_a_pattern_mismatch() const
         bool valid = true;
 
         value.for_each_split_view(',', SplitBehavior::Nothing, [&](auto const& value) {
-            if (regexp_object->exec(value, 0) == regex::MatchResult::Match)
+            if (regexp_object->matches(value, 0))
                 return IterationDecision::Continue;
 
             valid = false;

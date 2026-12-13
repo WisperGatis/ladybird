@@ -5,11 +5,241 @@
  */
 
 #include <AK/Array.h>
+#include <AK/Error.h>
+#include <AK/Noncopyable.h>
 #include <AK/StringBuilder.h>
+#include <AK/Utf16FlyString.h>
 #include <AK/Utf16String.h>
+#include <AK/Vector.h>
 #include <LibTest/TestCase.h>
+#include <RustFFI.h>
 
-#include <LibRegex/ECMAScriptRegex.h>
+namespace regex {
+
+enum class MatchResult : i8 {
+    Match,
+    NoMatch,
+    LimitExceeded,
+};
+
+struct ECMAScriptCompileFlags {
+    bool global {};
+    bool ignore_case {};
+    bool multiline {};
+    bool dot_all {};
+    bool unicode {};
+    bool unicode_sets {};
+    bool sticky {};
+    bool has_indices {};
+};
+
+struct ECMAScriptNamedCaptureGroup {
+    Utf16FlyString name;
+    unsigned int index;
+};
+
+// The regex under test, called through the C interface of the Rust regex engine (RustFFI.h).
+class ECMAScriptRegex {
+    AK_MAKE_NONCOPYABLE(ECMAScriptRegex);
+
+public:
+    static ErrorOr<ECMAScriptRegex, String> compile(Utf16View pattern, ECMAScriptCompileFlags flags)
+    {
+        RustRegexFlags rust_flags {};
+        rust_flags.global = flags.global;
+        rust_flags.ignore_case = flags.ignore_case;
+        rust_flags.multiline = flags.multiline;
+        rust_flags.dot_all = flags.dot_all;
+        rust_flags.unicode = flags.unicode;
+        rust_flags.unicode_sets = flags.unicode_sets;
+        rust_flags.sticky = flags.sticky;
+        rust_flags.has_indices = flags.has_indices;
+
+        unsigned char const* error_ptr = nullptr;
+        size_t error_len = 0;
+
+        RustRegex* regex = nullptr;
+        if (pattern.has_ascii_storage()) {
+            auto ascii = pattern.ascii_span();
+            regex = rust_regex_compile_ascii(reinterpret_cast<unsigned char const*>(ascii.data()), ascii.size(), rust_flags, &error_ptr, &error_len);
+        } else {
+            auto utf16 = pattern.utf16_span();
+            regex = rust_regex_compile(reinterpret_cast<unsigned short const*>(utf16.data()), utf16.size(), rust_flags, &error_ptr, &error_len);
+        }
+        if (!regex) {
+            String error_message = "Invalid pattern"_string;
+            if (error_ptr) {
+                error_message = MUST(String::from_utf8({ reinterpret_cast<char const*>(error_ptr), error_len }));
+                rust_regex_free_error(const_cast<unsigned char*>(error_ptr), error_len);
+            }
+            return error_message;
+        }
+
+        ECMAScriptRegex result { regex };
+        unsigned int group_count = 0;
+        auto* groups = rust_regex_get_named_groups(regex, &group_count);
+        if (groups) {
+            result.m_named_groups.ensure_capacity(group_count);
+            for (unsigned int i = 0; i < group_count; ++i) {
+                auto name = Utf16FlyString::from_utf8({ reinterpret_cast<char const*>(groups[i].name), groups[i].name_len });
+                result.m_named_groups.append(ECMAScriptNamedCaptureGroup { move(name), groups[i].index });
+            }
+            rust_regex_free_named_groups(groups, group_count);
+        }
+        return result;
+    }
+
+    ~ECMAScriptRegex()
+    {
+        if (m_regex)
+            rust_regex_free(m_regex);
+    }
+
+    ECMAScriptRegex(ECMAScriptRegex&& other)
+        : m_regex(other.m_regex)
+        , m_named_groups(move(other.m_named_groups))
+        , m_capture_buffer(move(other.m_capture_buffer))
+        , m_find_all_buffer(move(other.m_find_all_buffer))
+    {
+        other.m_regex = nullptr;
+    }
+
+    ECMAScriptRegex& operator=(ECMAScriptRegex&& other)
+    {
+        if (this != &other) {
+            if (m_regex)
+                rust_regex_free(m_regex);
+            m_regex = other.m_regex;
+            m_named_groups = move(other.m_named_groups);
+            m_capture_buffer = move(other.m_capture_buffer);
+            m_find_all_buffer = move(other.m_find_all_buffer);
+            other.m_regex = nullptr;
+        }
+        return *this;
+    }
+
+    /// Execute and fill internal capture buffer.
+    /// After a successful call, read results via capture_slot().
+    [[nodiscard]] MatchResult exec(Utf16View input, size_t start_pos) const
+    {
+        return to_match_result(exec_internal(input, start_pos));
+    }
+
+    /// Read a capture slot from the internal buffer (after exec).
+    /// Even slots are start positions, odd slots are end positions.
+    /// Returns -1 for unmatched captures.
+    int capture_slot(unsigned int slot) const
+    {
+        return m_capture_buffer[slot];
+    }
+
+    /// Test for a match without filling capture buffer.
+    [[nodiscard]] MatchResult test(Utf16View input, size_t start_pos) const
+    {
+        int result;
+        if (input.has_ascii_storage()) {
+            auto ascii = input.ascii_span();
+            result = rust_regex_test_ascii(m_regex, reinterpret_cast<uint8_t const*>(ascii.data()), ascii.size(), start_pos);
+        } else {
+            auto utf16 = input.utf16_span();
+            result = rust_regex_test(m_regex, reinterpret_cast<unsigned short const*>(utf16.data()), utf16.size(), start_pos);
+        }
+        return to_match_result(result);
+    }
+
+    /// Number of numbered capture groups (excluding group 0).
+    unsigned int capture_count() const
+    {
+        return rust_regex_capture_count(m_regex);
+    }
+
+    /// Total number of capture groups including group 0.
+    unsigned int total_groups() const
+    {
+        return rust_regex_capture_count(m_regex) + 1;
+    }
+
+    bool is_single_non_bmp_literal() const
+    {
+        return rust_regex_is_single_non_bmp_literal(m_regex);
+    }
+
+    /// Named capture groups with their indices.
+    Vector<ECMAScriptNamedCaptureGroup> const& named_groups() const
+    {
+        return m_named_groups;
+    }
+
+    /// Find all non-overlapping matches. Returns number of matches found.
+    /// Access results via find_all_match(i) after calling.
+    int find_all(Utf16View input, size_t start_pos) const
+    {
+        // Start with reasonable capacity; keep doubling until it fits.
+        if (m_find_all_buffer.size() < 256)
+            m_find_all_buffer.resize(256);
+
+        for (;;) {
+            int result;
+            if (input.has_ascii_storage()) {
+                auto ascii = input.ascii_span();
+                result = rust_regex_find_all_ascii(m_regex, reinterpret_cast<uint8_t const*>(ascii.data()), ascii.size(), start_pos, m_find_all_buffer.data(), m_find_all_buffer.size());
+            } else {
+                auto utf16 = input.utf16_span();
+                result = rust_regex_find_all(m_regex, reinterpret_cast<unsigned short const*>(utf16.data()), utf16.size(), start_pos, m_find_all_buffer.data(), m_find_all_buffer.size());
+            }
+            if (result != -1)
+                return result;
+            m_find_all_buffer.resize(m_find_all_buffer.size() * 2);
+        }
+    }
+
+    struct MatchPair {
+        int start;
+        int end;
+    };
+
+    /// Get the i-th match from find_all results.
+    MatchPair find_all_match(int index) const
+    {
+        return { m_find_all_buffer[index * 2], m_find_all_buffer[index * 2 + 1] };
+    }
+
+private:
+    explicit ECMAScriptRegex(RustRegex* regex)
+        : m_regex(regex)
+    {
+    }
+
+    static MatchResult to_match_result(int result)
+    {
+        if (result == 1)
+            return MatchResult::Match;
+        if (result == -1)
+            return MatchResult::LimitExceeded;
+        return MatchResult::NoMatch;
+    }
+
+    int exec_internal(Utf16View input, size_t start_pos) const
+    {
+        auto slots = total_groups() * 2;
+        m_capture_buffer.resize(slots);
+        if (input.has_ascii_storage()) {
+            auto ascii = input.ascii_span();
+            return rust_regex_exec_into_ascii(m_regex, reinterpret_cast<uint8_t const*>(ascii.data()), ascii.size(), start_pos, m_capture_buffer.data(), slots);
+        }
+        auto utf16 = input.utf16_span();
+        return rust_regex_exec_into(m_regex, reinterpret_cast<unsigned short const*>(utf16.data()), utf16.size(), start_pos, m_capture_buffer.data(), slots);
+    }
+
+    RustRegex* m_regex { nullptr };
+    Vector<ECMAScriptNamedCaptureGroup> m_named_groups;
+    /// Pre-allocated buffer for capture results to avoid per-exec allocation.
+    mutable Vector<int> m_capture_buffer;
+    /// Buffer for find_all results.
+    mutable Vector<int> m_find_all_buffer;
+};
+
+} // namespace regex
 
 static ErrorOr<regex::ECMAScriptRegex, String> compile_regex_result(Utf16View pattern, regex::ECMAScriptCompileFlags flags = {})
 {

@@ -399,9 +399,9 @@ pub unsafe extern "C" fn rust_regex_get_named_groups(
     let mut result: Vec<RustRegexNamedGroup> = Vec::with_capacity(count);
     for g in groups {
         // SAFETY: The name pointer borrows from the Regex's named_groups Vec, which
-        // lives as long as the RustRegex handle. The C++ caller (RustRegex.cpp) copies
-        // these name strings into its own m_named_groups map immediately, so the Rust
-        // pointers are only used transiently before this function returns.
+        // lives as long as the RustRegex handle. The C++ callers copy these name
+        // strings into their own storage immediately, so the Rust pointers are only
+        // used transiently before the caller frees the array.
         result.push(RustRegexNamedGroup {
             name: g.name.as_ptr(),
             name_len: g.name.len(),
