@@ -12,6 +12,7 @@ cranelift-frontend = "0.116"
 cranelift-native = "0.116"
 target-lexicon = "0.13"
 libc = "0.2"
+wasmparser = "0.244"
 
 [build-dependencies]
 cbindgen = "0.29"
