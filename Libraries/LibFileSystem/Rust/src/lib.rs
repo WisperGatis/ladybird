@@ -329,15 +329,15 @@ fn system_time(seconds: i64, nanoseconds: i64) -> SystemTime {
 }
 
 fn copy_file(destination: &Path, source: &Path, preserve: u32) -> io::Result<()> {
-    let mut source_file = File::open(source)?;
+    let source_file = File::open(source)?;
     let source_metadata = source_file.metadata()?;
     let source_stat = FsStat::from_metadata(&source_metadata);
 
-    let mut destination_file = create_destination(destination, source)?;
+    let destination_file = create_destination(destination, source)?;
     if source_metadata.len() > 0 {
         destination_file.set_len(source_metadata.len())?;
     }
-    io::copy(&mut source_file, &mut destination_file)?;
+    io::copy(&mut &source_file, &mut &destination_file)?;
 
     // NB: Attributes go on the handle that was written, so they land on the copy even when destination is a directory.
     apply_file_attributes(&destination_file, &source_stat, preserve)
@@ -503,14 +503,14 @@ unsafe extern "C" {
 }
 
 fn copy_to_new_file(destination: &Path, source: &Path) -> io::Result<()> {
-    let mut source_file = File::open(source)?;
+    let source_file = File::open(source)?;
     let source_metadata = source_file.metadata()?;
 
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
     options.mode(0o600);
-    let mut destination_file = options.open(destination)?;
+    let destination_file = options.open(destination)?;
 
     let result = (|| -> io::Result<()> {
         #[cfg(target_os = "macos")]
@@ -531,7 +531,7 @@ fn copy_to_new_file(destination: &Path, source: &Path) -> io::Result<()> {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            io::copy(&mut source_file, &mut destination_file)?;
+            io::copy(&mut &source_file, &mut &destination_file)?;
         }
         #[cfg(unix)]
         destination_file.set_permissions(Permissions::from_mode(source_metadata.mode() & 0o7777))?;
