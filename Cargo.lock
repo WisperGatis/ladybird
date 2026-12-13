@@ -826,6 +826,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "libdatabase_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+]
+
+[[package]]
 name = "libdns_rust"
 version = "0.1.0"
 dependencies = [

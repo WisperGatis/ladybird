@@ -12,33 +12,40 @@
 #include <LibCore/Directory.h>
 #include <LibDatabase/Database.h>
 #include <LibDatabase/ResultRow.h>
-
-#include <sqlite3.h>
+#include <LibDatabase/RustFFI.h>
 
 namespace Database {
 
-static constexpr StringView sql_error(int error_code)
+// SQLite result and column type codes that this file inspects. These values are part of SQLite's stable ABI.
+static constexpr int sqlite_done = 101;
+static constexpr int sqlite_row = 100;
+static constexpr int sqlite_interrupt = 9;
+static constexpr int sqlite_integer = 1;
+static constexpr int sqlite_text = 3;
+static constexpr int sqlite_blob = 4;
+
+static StringView sql_error_message(int error_code)
 {
-    char const* _sql_error = sqlite3_errstr(error_code);
-    return { _sql_error, __builtin_strlen(_sql_error) };
+    char const* message = libdatabase_errstr(error_code);
+    return { message, __builtin_strlen(message) };
 }
 
-#define SQL_TRY(expression)                                                \
-    ({                                                                     \
-        /* Ignore -Wshadow to allow nesting the macro. */                  \
-        AK_IGNORE_DIAGNOSTIC("-Wshadow", auto _sql_result = (expression)); \
-        if (_sql_result != SQLITE_OK) [[unlikely]]                         \
-            return Error::from_string_view(sql_error(_sql_result));        \
+#define SQL_TRY(expression)                                                 \
+    ({                                                                      \
+        /* Ignore -Wshadow to allow nesting the macro. */                   \
+        AK_IGNORE_DIAGNOSTIC("-Wshadow", auto _sql_result = (expression));  \
+        if (_sql_result != SQLITE_OK) [[unlikely]]                          \
+            return Error::from_string_view(sql_error_message(_sql_result)); \
     })
 
-#define SQL_MUST(expression)                                                                                       \
-    ({                                                                                                             \
-        /* Ignore -Wshadow to allow nesting the macro. */                                                          \
-        AK_IGNORE_DIAGNOSTIC("-Wshadow", auto _sql_result = (expression));                                         \
-        if (_sql_result != SQLITE_OK) [[unlikely]] {                                                               \
-            warnln("\033[31;1mDatabase error\033[0m: {}: {}", sql_error(_sql_result), sqlite3_errmsg(m_database)); \
-            VERIFY_NOT_REACHED();                                                                                  \
-        }                                                                                                          \
+#define SQL_MUST(expression)                                                                                                   \
+    ({                                                                                                                         \
+        /* Ignore -Wshadow to allow nesting the macro. */                                                                      \
+        AK_IGNORE_DIAGNOSTIC("-Wshadow", auto _sql_result = (expression));                                                     \
+        if (_sql_result != SQLITE_OK) [[unlikely]] {                                                                           \
+            warnln("\033[31;1mDatabase error\033[0m: {}: {}", sql_error_message(_sql_result), libdatabase_errmsg(m_database)); \
+            VERIFY_NOT_REACHED();                                                                                              \
+        }                                                                                                                      \
     })
 
 #define ENUMERATE_SQL_TYPES        \
@@ -64,8 +71,8 @@ static constexpr StringView sql_error(int error_code)
 
 ErrorOr<NonnullRefPtr<Database>> Database::create_memory_backed(Options options)
 {
-    sqlite3* sql_database { nullptr };
-    SQL_TRY(sqlite3_open(":memory:", &sql_database));
+    RustDatabase* sql_database { nullptr };
+    SQL_TRY(libdatabase_open(":memory:", &sql_database));
     return create(sql_database, options);
 }
 
@@ -73,12 +80,12 @@ ErrorOr<NonnullRefPtr<Database>> Database::create(ByteString const& directory, S
 {
     TRY(Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes));
     LexicalPath database_path { ByteString::formatted("{}/{}.db", directory, name) };
-    sqlite3* sql_database { nullptr };
-    SQL_TRY(sqlite3_open(database_path.string().characters(), &sql_database));
+    RustDatabase* sql_database { nullptr };
+    SQL_TRY(libdatabase_open(database_path.string().characters(), &sql_database));
     return create(sql_database, options, database_path);
 }
 
-ErrorOr<NonnullRefPtr<Database>> Database::create(sqlite3* sql_database, Options options, Optional<LexicalPath> database_path)
+ErrorOr<NonnullRefPtr<Database>> Database::create(RustDatabase* sql_database, Options options, Optional<LexicalPath> database_path)
 {
     auto database = TRY(adopt_nonnull_ref_or_enomem(new (nothrow) Database(sql_database, move(database_path))));
 
@@ -90,7 +97,7 @@ ErrorOr<NonnullRefPtr<Database>> Database::create(sqlite3* sql_database, Options
     return database;
 }
 
-Database::Database(sqlite3* database, Optional<LexicalPath> database_path)
+Database::Database(RustDatabase* database, Optional<LexicalPath> database_path)
     : m_database_path(move(database_path))
     , m_database(database)
 {
@@ -99,71 +106,52 @@ Database::Database(sqlite3* database, Optional<LexicalPath> database_path)
 
 Database::~Database()
 {
-    for (auto& prepared : m_prepared_statements)
-        sqlite3_finalize(prepared.statement);
-
-    sqlite3_close(m_database);
+    libdatabase_close(m_database);
 }
 
 ErrorOr<StatementID> Database::prepare_statement(StringView statement)
 {
-    sqlite3_stmt* prepared_statement { nullptr };
-    SQL_TRY(sqlite3_prepare_v2(m_database, statement.characters_without_null_termination(), static_cast<int>(statement.length()), &prepared_statement, nullptr));
+    size_t statement_id { 0 };
+    SQL_TRY(libdatabase_prepare(m_database, reinterpret_cast<u8 const*>(statement.characters_without_null_termination()), statement.length(), &statement_id));
 
-    auto parameter_count = static_cast<size_t>(sqlite3_bind_parameter_count(prepared_statement));
-    Bitmap bound_parameters;
-    if (parameter_count > 0) {
-        auto result = Bitmap::create(parameter_count, false);
-        if (result.is_error()) {
-            sqlite3_finalize(prepared_statement);
-            return result.release_error();
-        }
-        bound_parameters = result.release_value();
-    }
-
-    auto statement_id = m_prepared_statements.size();
-    m_prepared_statements.append({
-        .statement = prepared_statement,
-        .bound_parameters = move(bound_parameters),
-    });
-
+    // The Rust core numbers statements in the order they are prepared, and never removes them.
+    VERIFY(statement_id == m_prepared_statements.size());
+    m_prepared_statements.append({});
     return statement_id;
 }
 
 void Database::execute_statement_internal(StatementID statement_id, OnResult on_result)
 {
     if (auto result = try_execute_statement_internal(statement_id, move(on_result)); result.is_error()) [[unlikely]] {
-        warnln("\033[31;1mDatabase error\033[0m: {}: {}", result.error(), sqlite3_errmsg(m_database));
+        warnln("\033[31;1mDatabase error\033[0m: {}: {}", result.error(), libdatabase_errmsg(m_database));
         VERIFY_NOT_REACHED();
     }
 }
 
 Database::StatementExecutionOutcome Database::execute_interruptible_statement_internal(StatementID statement_id, OnResult on_result)
 {
-    auto* statement = prepared_statement(statement_id).statement;
-
     while (true) {
-        auto result = sqlite3_step(statement);
+        auto result = libdatabase_step(m_database, statement_id);
 
         switch (result) {
-        case SQLITE_DONE:
-            SQL_MUST(sqlite3_reset(statement));
+        case sqlite_done:
+            SQL_MUST(libdatabase_reset(m_database, statement_id));
             return StatementExecutionOutcome::Completed;
 
-        case SQLITE_ROW:
+        case sqlite_row:
             if (on_result)
                 MUST(on_result(statement_id));
             continue;
 
-        case SQLITE_INTERRUPT:
-            // sqlite3_reset() reports the interrupted statement's error code, so intentionally ignore
+        case sqlite_interrupt:
+            // libdatabase_reset() reports the interrupted statement's error code, so intentionally ignore
             // its result here. Resetting still makes the prepared statement reusable.
-            sqlite3_reset(statement);
+            libdatabase_reset(m_database, statement_id);
             return StatementExecutionOutcome::Interrupted;
 
         default:
-            sqlite3_reset(statement);
-            warnln("\033[31;1mDatabase error\033[0m: {}: {}", sql_error(result), sqlite3_errmsg(m_database));
+            libdatabase_reset(m_database, statement_id);
+            warnln("\033[31;1mDatabase error\033[0m: {}: {}", sql_error_message(result), libdatabase_errmsg(m_database));
             VERIFY_NOT_REACHED();
         }
     }
@@ -171,15 +159,13 @@ Database::StatementExecutionOutcome Database::execute_interruptible_statement_in
 
 void Database::interrupt()
 {
-    sqlite3_interrupt(m_database);
+    libdatabase_interrupt(m_database);
 }
 
 ErrorOr<void> Database::try_execute_statement_internal(StatementID statement_id, OnResult on_result)
 {
-    auto* statement = prepared_statement(statement_id).statement;
-
     Optional<Error> row_error;
-    while (sqlite3_step(statement) == SQLITE_ROW) {
+    while (libdatabase_step(m_database, statement_id) == sqlite_row) {
         if (!on_result)
             continue;
         if (auto result = on_result(statement_id); result.is_error()) {
@@ -188,8 +174,8 @@ ErrorOr<void> Database::try_execute_statement_internal(StatementID statement_id,
         }
     }
 
-    // Reset the statement and re-report any sqlite3_step() failure.
-    SQL_TRY(sqlite3_reset(statement));
+    // Reset the statement and re-report any step failure.
+    SQL_TRY(libdatabase_reset(m_database, statement_id));
     if (row_error.has_value())
         return row_error.release_value();
     return {};
@@ -197,15 +183,14 @@ ErrorOr<void> Database::try_execute_statement_internal(StatementID statement_id,
 
 int Database::bound_parameter_count(StatementID statement_id)
 {
-    auto* statement = prepared_statement(statement_id).statement;
-    return sqlite3_bind_parameter_count(statement);
+    return libdatabase_parameter_count(m_database, statement_id);
 }
 
 template<typename ValueType>
 void Database::apply_placeholder(StatementID statement_id, int index, ValueType const& value)
 {
     if (auto result = try_apply_placeholder(statement_id, index, value); result.is_error()) [[unlikely]] {
-        warnln("\033[31;1mDatabase error\033[0m: {}: {}", result.error(), sqlite3_errmsg(m_database));
+        warnln("\033[31;1mDatabase error\033[0m: {}: {}", result.error(), libdatabase_errmsg(m_database));
         VERIFY_NOT_REACHED();
     }
 }
@@ -217,43 +202,40 @@ ENUMERATE_SQL_TYPES
 ENUMERATE_SQL_BIND_ONLY_TYPES
 #undef __ENUMERATE_TYPE
 
-static ErrorOr<void> bind_blob_bytes(sqlite3_stmt* statement, int index, ReadonlyBytes bytes)
+static ErrorOr<void> bind_blob_bytes(RustDatabase* database, StatementID statement_id, int index, ReadonlyBytes bytes)
 {
-    // SQLite binds a null pointer as NULL, so empty blobs need a non-null sentinel.
-    static constexpr u8 empty_blob {};
-    SQL_TRY(sqlite3_bind_blob64(statement, index, bytes.is_empty() ? &empty_blob : bytes.data(), bytes.size(), SQLITE_TRANSIENT));
+    // The Rust side binds empty payloads with a non-null pointer, since SQLite would bind a null one as NULL.
+    SQL_TRY(libdatabase_bind_blob(database, statement_id, index, bytes.data(), bytes.size()));
     return {};
 }
 
 template<typename ValueType>
 ErrorOr<void> Database::try_apply_placeholder(StatementID statement_id, int index, ValueType const& value)
 {
-    auto* statement = prepared_statement(statement_id).statement;
-
     if constexpr (IsSpecializationOf<ValueType, Optional>) {
         if (!value.has_value()) {
-            SQL_TRY(sqlite3_bind_null(statement, index));
+            SQL_TRY(libdatabase_bind_null(m_database, statement_id, index));
             return {};
         }
         TRY(try_apply_placeholder(statement_id, index, *value));
     } else if constexpr (IsSame<ValueType, String>) {
         auto bytes = value.bytes();
-        SQL_TRY(sqlite3_bind_text64(statement, index, reinterpret_cast<char const*>(bytes.data()), bytes.size(), SQLITE_TRANSIENT, SQLITE_UTF8));
+        SQL_TRY(libdatabase_bind_text(m_database, statement_id, index, bytes.data(), bytes.size()));
     } else if constexpr (IsSame<ValueType, Utf16String>) {
         // Stored as WTF-8 TEXT; SQLite's own UTF-16 interface would replace lonely surrogates with U+FFFD.
         TRY(try_apply_placeholder(statement_id, index, value.to_utf8()));
     } else if constexpr (IsSame<ValueType, ByteString>) {
-        TRY(bind_blob_bytes(statement, index, value.bytes()));
+        TRY(bind_blob_bytes(m_database, statement_id, index, value.bytes()));
     } else if constexpr (IsOneOf<ValueType, ByteBuffer, Bytes, ReadonlyBytes>) {
-        TRY(bind_blob_bytes(statement, index, value));
+        TRY(bind_blob_bytes(m_database, statement_id, index, value));
     } else if constexpr (IsSame<ValueType, UnixDateTime>) {
         TRY(try_apply_placeholder(statement_id, index, value.offset_to_epoch().to_milliseconds()));
     } else if constexpr (IsSame<ValueType, double>) {
-        SQL_TRY(sqlite3_bind_double(statement, index, value));
+        SQL_TRY(libdatabase_bind_f64(m_database, statement_id, index, value));
     } else if constexpr (IsIntegral<ValueType>) {
         static_assert(!Detail::is_unsupported_unsigned_sql_integer<ValueType>);
-        static_assert(sizeof(ValueType) <= sizeof(sqlite3_int64));
-        SQL_TRY(sqlite3_bind_int64(statement, index, static_cast<sqlite3_int64>(value)));
+        static_assert(sizeof(ValueType) <= sizeof(i64));
+        SQL_TRY(libdatabase_bind_i64(m_database, statement_id, index, static_cast<i64>(value)));
     } else {
         static_assert(DependentFalse<ValueType>);
     }
@@ -272,34 +254,29 @@ template<typename ValueType>
 requires(!Detail::is_unsupported_unsigned_sql_integer<ValueType>)
 ValueType Database::result_column(StatementID statement_id, int column)
 {
-    auto* statement = prepared_statement(statement_id).statement;
-
     if constexpr (IsSame<ValueType, String>) {
-        auto const* text = reinterpret_cast<char const*>(sqlite3_column_text(statement, column));
-        auto length = sqlite3_column_bytes(statement, column);
-        return MUST(String::from_utf8(StringView { text, static_cast<size_t>(length) }));
+        size_t length = 0;
+        auto const* text = libdatabase_column_text(m_database, statement_id, column, &length);
+        return MUST(String::from_utf8(StringView { reinterpret_cast<char const*>(text), length }));
     } else if constexpr (IsSame<ValueType, Utf16String>) {
-        auto const* text = reinterpret_cast<char const*>(sqlite3_column_text(statement, column));
-        auto length = sqlite3_column_bytes(statement, column);
-        return Utf16String::from_utf8(StringView { text, static_cast<size_t>(length) });
+        size_t length = 0;
+        auto const* text = libdatabase_column_text(m_database, statement_id, column, &length);
+        return Utf16String::from_utf8(StringView { reinterpret_cast<char const*>(text), length });
     } else if constexpr (IsSame<ValueType, ByteString>) {
-        auto const* blob = sqlite3_column_blob(statement, column);
-        auto length = sqlite3_column_bytes(statement, column);
-        return ByteString { reinterpret_cast<char const*>(blob), static_cast<size_t>(length) };
+        size_t length = 0;
+        auto const* blob = libdatabase_column_blob(m_database, statement_id, column, &length);
+        return ByteString { reinterpret_cast<char const*>(blob), length };
     } else if constexpr (IsSame<ValueType, ByteBuffer>) {
-        auto const* blob = sqlite3_column_blob(statement, column);
-        auto length = sqlite3_column_bytes(statement, column);
-        return MUST(ByteBuffer::copy(blob, static_cast<size_t>(length)));
+        size_t length = 0;
+        auto const* blob = libdatabase_column_blob(m_database, statement_id, column, &length);
+        return MUST(ByteBuffer::copy(blob, length));
     } else if constexpr (IsSame<ValueType, UnixDateTime>) {
-        auto milliseconds = result_column<sqlite3_int64>(statement_id, column);
+        auto milliseconds = result_column<long long>(statement_id, column);
         return UnixDateTime::from_milliseconds_since_epoch(milliseconds);
     } else if constexpr (IsSame<ValueType, double>) {
-        return sqlite3_column_double(statement, column);
+        return libdatabase_column_f64(m_database, statement_id, column);
     } else if constexpr (IsIntegral<ValueType>) {
-        if constexpr (sizeof(ValueType) <= sizeof(int))
-            return static_cast<ValueType>(sqlite3_column_int(statement, column));
-        else
-            return static_cast<ValueType>(sqlite3_column_int64(statement, column));
+        return static_cast<ValueType>(libdatabase_column_i64(m_database, statement_id, column));
     } else {
         static_assert(DependentFalse<ValueType>);
     }
@@ -312,32 +289,29 @@ ENUMERATE_SQL_TYPES
 
 ErrorOr<i64, Database::ColumnReadError> Database::result_i64_checked(StatementID statement_id, int column)
 {
-    auto* statement = prepared_statement(statement_id).statement;
-    if (sqlite3_column_type(statement, column) != SQLITE_INTEGER)
+    if (libdatabase_column_type(m_database, statement_id, column) != sqlite_integer)
         return ColumnReadError::WrongType;
-    return static_cast<i64>(sqlite3_column_int64(statement, column));
+    return static_cast<i64>(libdatabase_column_i64(m_database, statement_id, column));
 }
 
 ErrorOr<StringView, Database::ColumnReadError> Database::result_text_column_bounded(Badge<ResultRow>, StatementID statement_id, int column, size_t max_bytes)
 {
-    auto* statement = prepared_statement(statement_id).statement;
-    if (sqlite3_column_type(statement, column) != SQLITE_TEXT)
+    if (libdatabase_column_type(m_database, statement_id, column) != sqlite_text)
         return ColumnReadError::WrongType;
-    // sqlite3_column_bytes() must follow the accessor; taken first it can report a converted length.
-    auto const* text = reinterpret_cast<char const*>(sqlite3_column_text(statement, column));
-    auto length = static_cast<size_t>(sqlite3_column_bytes(statement, column));
+    // The length must be read after the text accessor, or it can report a converted length.
+    size_t length = 0;
+    auto const* text = libdatabase_column_text(m_database, statement_id, column, &length);
     if (length > max_bytes)
         return ColumnReadError::TooLarge;
-    return StringView { text, length };
+    return StringView { reinterpret_cast<char const*>(text), length };
 }
 
 ErrorOr<ReadonlyBytes, Database::ColumnReadError> Database::result_blob_column_bounded(Badge<ResultRow>, StatementID statement_id, int column, size_t max_bytes)
 {
-    auto* statement = prepared_statement(statement_id).statement;
-    if (sqlite3_column_type(statement, column) != SQLITE_BLOB)
+    if (libdatabase_column_type(m_database, statement_id, column) != sqlite_blob)
         return ColumnReadError::WrongType;
-    auto const* blob = sqlite3_column_blob(statement, column);
-    auto length = static_cast<size_t>(sqlite3_column_bytes(statement, column));
+    size_t length = 0;
+    auto const* blob = libdatabase_column_blob(m_database, statement_id, column, &length);
     if (length > max_bytes)
         return ColumnReadError::TooLarge;
     return ReadonlyBytes { blob, length };
@@ -346,20 +320,15 @@ ErrorOr<ReadonlyBytes, Database::ColumnReadError> Database::result_blob_column_b
 template<typename ValueType>
 ErrorOr<void> Database::bind_parameter(StatementID statement_id, StringView name, ValueType const& value)
 {
-    auto& prepared = prepared_statement(statement_id);
-
     // The placeholder is resolved as a C string, so an embedded NUL would target a shorter, different one.
     if (name.contains('\0'))
         return Error::from_string_literal("Bound parameter name contains an embedded NUL");
 
-    auto placeholder = ByteString::formatted(":{}", name);
-    auto index = sqlite3_bind_parameter_index(prepared.statement, placeholder.characters());
+    auto index = libdatabase_parameter_index(m_database, statement_id, reinterpret_cast<u8 const*>(name.characters_without_null_termination()), name.length());
     if (index == 0)
         return Error::from_string_literal("Unknown bound parameter name");
 
     TRY(try_apply_placeholder(statement_id, index, value));
-
-    prepared.bound_parameters.set(index - 1, true);
     return {};
 }
 
@@ -372,13 +341,10 @@ ENUMERATE_SQL_BIND_ONLY_TYPES
 
 ErrorOr<void> Database::try_step_bound_statement(StatementID statement_id, OnResultRow on_result)
 {
-    auto& prepared = prepared_statement(statement_id);
-
     // Reject unbound parameters, which SQLite otherwise treats as NULL.
-    if (auto unbound = prepared.bound_parameters.find_first_unset(); unbound.has_value()) {
-        auto parameter_index = static_cast<int>(*unbound) + 1;
-        auto const* name = sqlite3_bind_parameter_name(prepared.statement, parameter_index);
-        dbgln("Database: refusing to step statement with unbound parameter {} ({})", parameter_index, name ? name : "?");
+    if (auto unbound = libdatabase_first_unbound_parameter(m_database, statement_id); unbound != 0) {
+        auto const* name = libdatabase_parameter_name(m_database, statement_id, unbound);
+        dbgln("Database: refusing to step statement with unbound parameter {} ({})", unbound, name ? name : "?");
         return Error::from_string_literal("Statement executed with an unbound parameter");
     }
 
@@ -393,12 +359,12 @@ ErrorOr<int> Database::result_column_index(StatementID statement_id, StringView 
 {
     auto& prepared = prepared_statement(statement_id);
 
-    auto generation = sqlite3_stmt_status(prepared.statement, SQLITE_STMTSTATUS_REPREPARE, 0);
+    auto generation = libdatabase_reprepare_count(m_database, statement_id);
     if (generation != prepared.result_column_generation) {
         prepared.result_column_indices.clear();
-        auto column_count = sqlite3_column_count(prepared.statement);
+        auto column_count = libdatabase_column_count(m_database, statement_id);
         for (int column = 0; column < column_count; ++column) {
-            auto const* column_name = sqlite3_column_name(prepared.statement, column);
+            auto const* column_name = libdatabase_column_name(m_database, statement_id, column);
             if (column_name == nullptr)
                 continue;
             if (prepared.result_column_indices.set(ByteString { column_name }, column) == HashSetResult::ReplacedExistingEntry)
@@ -417,20 +383,17 @@ ErrorOr<int> Database::result_column_index(StatementID statement_id, StringView 
 
 bool Database::result_column_is_null(Badge<ResultRow>, StatementID statement_id, int column)
 {
-    return sqlite3_column_type(prepared_statement(statement_id).statement, column) == SQLITE_NULL;
+    return libdatabase_column_type(m_database, statement_id, column) == SQLITE_NULL;
 }
 
 void Database::clear_bound_parameters(StatementID statement_id)
 {
-    auto& prepared = prepared_statement(statement_id);
-    SQL_MUST(sqlite3_clear_bindings(prepared.statement));
-    if (prepared.bound_parameters.size() > 0)
-        prepared.bound_parameters.fill(false);
+    SQL_MUST(libdatabase_clear_bindings(m_database, statement_id));
 }
 
 ErrorOr<void> Database::execute_raw(ByteString const& sql)
 {
-    SQL_TRY(sqlite3_exec(m_database, sql.characters(), nullptr, nullptr, nullptr));
+    SQL_TRY(libdatabase_exec(m_database, reinterpret_cast<u8 const*>(sql.characters()), sql.length()));
     return {};
 }
 
@@ -635,7 +598,7 @@ ErrorOr<void> Database::set_busy_timeout(i32 milliseconds)
 {
     if (milliseconds < 0)
         return Error::from_string_literal("Database busy timeout must not be negative");
-    SQL_TRY(sqlite3_busy_timeout(m_database, milliseconds));
+    SQL_TRY(libdatabase_busy_timeout(m_database, milliseconds));
     return {};
 }
 
