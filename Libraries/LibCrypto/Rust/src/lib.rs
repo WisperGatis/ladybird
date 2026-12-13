@@ -7,6 +7,9 @@
 // DER tag, length and primitive value checks (ITU-T X.690), shared with LibCrypto/ASN1/DER.cpp. Every function here
 // reads only the bytes it is given, so malformed certificate or key input cannot reach memory outside it.
 
+#[cfg(feature = "allocator")]
+extern crate ladybird_allocator;
+
 #[path = "../../../RustDemangle.rs"]
 mod rust_demangle;
 

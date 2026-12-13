@@ -7,6 +7,9 @@
 // Strict-Transport-Security header parsing (RFC 6797, 6.1), shared with HTTP::HSTS::parse_header in
 // Libraries/LibHTTP/HSTS/ParsedHSTSPolicy.cpp.
 
+#[cfg(feature = "allocator")]
+extern crate ladybird_allocator;
+
 #[path = "../../../RustDemangle.rs"]
 mod rust_demangle;
 

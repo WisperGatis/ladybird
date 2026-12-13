@@ -821,6 +821,7 @@ name = "libcrypto_rust"
 version = "0.1.0"
 dependencies = [
  "cbindgen",
+ "ladybird_allocator",
  "rustc-demangle",
 ]
 
@@ -829,6 +830,7 @@ name = "libdns_rust"
 version = "0.1.0"
 dependencies = [
  "cbindgen",
+ "ladybird_allocator",
  "rustc-demangle",
 ]
 
@@ -848,6 +850,7 @@ name = "libhttp_rust"
 version = "0.1.0"
 dependencies = [
  "cbindgen",
+ "ladybird_allocator",
  "rustc-demangle",
 ]
 
@@ -921,6 +924,7 @@ name = "libmedia_rust"
 version = "0.1.0"
 dependencies = [
  "cbindgen",
+ "ladybird_allocator",
  "rustc-demangle",
 ]
 

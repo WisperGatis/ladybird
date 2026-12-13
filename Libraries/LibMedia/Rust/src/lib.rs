@@ -7,6 +7,9 @@
 // Container header parsing for LibMedia, shared with LibMedia/Containers. Every function reads only the bytes it is
 // given, so untrusted media cannot reach memory outside the input slice.
 
+#[cfg(feature = "allocator")]
+extern crate ladybird_allocator;
+
 #[path = "../../../RustDemangle.rs"]
 mod rust_demangle;
 
