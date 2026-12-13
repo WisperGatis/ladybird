@@ -3960,7 +3960,7 @@ bool HTMLInputElement::suffering_from_a_pattern_mismatch() const
         return !valid;
     }
 
-    return regexp_object->exec(value.utf16_view(), 0) != regex::MatchResult::Match;
+    return !regexp_object->matches(value.utf16_view(), 0);
 }
 
 // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#suffering-from-an-underflow
