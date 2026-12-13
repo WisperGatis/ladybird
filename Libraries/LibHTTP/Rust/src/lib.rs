@@ -21,6 +21,7 @@ mod cookie;
 mod cookie_date;
 mod date;
 mod header;
+mod method;
 
 use std::ptr;
 use std::slice;
