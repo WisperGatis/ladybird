@@ -8,14 +8,14 @@
 #include <AK/AllOf.h>
 #include <LibHTTP/HTTP.h>
 #include <LibHTTP/Method.h>
+#include <RustFFI.h>
 
 namespace HTTP {
 
 // https://fetch.spec.whatwg.org/#concept-method
 bool is_method(StringView method)
 {
-    // A method is a byte sequence that matches the method token production.
-    return !method.is_empty() && all_of(method, is_http_token_code_point);
+    return ladybird_http_is_method(method.bytes().data(), method.length());
 }
 
 bool is_method(Utf16View method)
@@ -27,8 +27,7 @@ bool is_method(Utf16View method)
 // https://fetch.spec.whatwg.org/#cors-safelisted-method
 bool is_cors_safelisted_method(StringView method)
 {
-    // A CORS-safelisted method is a method that is `GET`, `HEAD`, or `POST`.
-    return method.is_one_of("GET"sv, "HEAD"sv, "POST"sv);
+    return ladybird_http_is_cors_safelisted_method(method.bytes().data(), method.length());
 }
 
 bool is_cors_safelisted_method(Utf16View method)
@@ -40,8 +39,7 @@ bool is_cors_safelisted_method(Utf16View method)
 // https://fetch.spec.whatwg.org/#forbidden-method
 bool is_forbidden_method(StringView method)
 {
-    // A forbidden method is a method that is a byte-case-insensitive match for `CONNECT`, `TRACE`, or `TRACK`.
-    return method.is_one_of_ignoring_ascii_case("CONNECT"sv, "TRACE"sv, "TRACK"sv);
+    return ladybird_http_is_forbidden_method(method.bytes().data(), method.length());
 }
 
 bool is_forbidden_method(Utf16View method)
@@ -55,14 +53,12 @@ bool is_forbidden_method(Utf16View method)
 // https://fetch.spec.whatwg.org/#concept-method-normalize
 ByteString normalize_method(StringView method)
 {
-    // To normalize a method, if it is a byte-case-insensitive match for `DELETE`, `GET`, `HEAD`, `OPTIONS`, `POST`,
-    // or `PUT`, byte-uppercase it.
+    // NB: The normalized method table lives in Libraries/LibHTTP/Rust/src/method.rs.
     static constexpr auto normalized_methods = to_array<StringView>({ "DELETE"sv, "GET"sv, "HEAD"sv, "OPTIONS"sv, "POST"sv, "PUT"sv });
 
-    for (auto const& normalized_method : normalized_methods) {
-        if (normalized_method.equals_ignoring_ascii_case(method))
-            return normalized_method;
-    }
+    auto index = ladybird_http_normalized_method_index(method.bytes().data(), method.length());
+    if (index >= 0)
+        return normalized_methods[static_cast<size_t>(index)];
 
     return method;
 }
