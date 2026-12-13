@@ -850,6 +850,7 @@ dependencies = [
  "cbindgen",
  "ladybird_allocator",
  "libc",
+ "rustc-demangle",
 ]
 
 [[package]]
