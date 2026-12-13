@@ -8,7 +8,6 @@
 #pragma once
 
 #include <AK/Badge.h>
-#include <AK/Bitmap.h>
 #include <AK/ByteString.h>
 #include <AK/Error.h>
 #include <AK/Function.h>
@@ -24,8 +23,7 @@
 #include <AK/Vector.h>
 #include <LibDatabase/Forward.h>
 
-struct sqlite3;
-struct sqlite3_stmt;
+struct RustDatabase;
 
 namespace Database {
 
@@ -284,8 +282,8 @@ public:
     ErrorOr<void> set_busy_timeout(i32 milliseconds);
 
 private:
-    static ErrorOr<NonnullRefPtr<Database>> create(sqlite3*, Options, Optional<LexicalPath> database_path = {});
-    Database(sqlite3*, Optional<LexicalPath> database_path);
+    static ErrorOr<NonnullRefPtr<Database>> create(RustDatabase*, Options, Optional<LexicalPath> database_path = {});
+    Database(RustDatabase*, Optional<LexicalPath> database_path);
 
     ErrorOr<JournalMode> set_journal_mode_pragma(JournalMode);
     ErrorOr<void> set_synchronous_pragma(Synchronous);
@@ -329,9 +327,8 @@ private:
         bool m_active { false };
     };
 
+    // The statement itself, and which placeholders are bound, live in the Rust core. Indices match its ids.
     struct PreparedStatement {
-        sqlite3_stmt* statement { nullptr };
-        Bitmap bound_parameters;
         // Clear cached, owned column names after SQLite reprepares the statement; duplicate names map to -1.
         HashMap<ByteString, int> result_column_indices {};
         int result_column_generation { -1 };
@@ -345,7 +342,7 @@ private:
 
     Optional<LexicalPath> m_database_path;
     Options m_options;
-    sqlite3* m_database { nullptr };
+    RustDatabase* m_database { nullptr };
     Vector<PreparedStatement> m_prepared_statements;
     Optional<StatementID> m_table_exists_statement;
     Optional<StatementID> m_schema_version_statement;
