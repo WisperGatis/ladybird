@@ -228,10 +228,11 @@ private:
 
 Decoder& decoder_by_id(size_t decoder_id)
 {
-    static auto decoders = [] {
-        Vector<NonnullOwnPtr<RustDecoder>> result;
+    // NOTE: Intentionally leaked so that no static destructor runs at exit.
+    static auto& decoders = *[] {
+        auto* result = new Vector<NonnullOwnPtr<RustDecoder>>;
         for (size_t id = 0; id < FFI::textcodec_rust_decoder_count(); ++id)
-            MUST(result.try_append(AK::make<RustDecoder>(id)));
+            MUST(result->try_append(AK::make<RustDecoder>(id)));
         return result;
     }();
     VERIFY(decoder_id < decoders.size());
@@ -240,10 +241,11 @@ Decoder& decoder_by_id(size_t decoder_id)
 
 Encoder& encoder_by_id(size_t encoder_id)
 {
-    static auto encoders = [] {
-        Vector<NonnullOwnPtr<RustEncoder>> result;
+    // NOTE: Intentionally leaked so that no static destructor runs at exit.
+    static auto& encoders = *[] {
+        auto* result = new Vector<NonnullOwnPtr<RustEncoder>>;
         for (size_t id = 0; id < FFI::textcodec_rust_encoder_count(); ++id)
-            MUST(result.try_append(AK::make<RustEncoder>(id)));
+            MUST(result->try_append(AK::make<RustEncoder>(id)));
         return result;
     }();
     VERIFY(encoder_id < encoders.size());
