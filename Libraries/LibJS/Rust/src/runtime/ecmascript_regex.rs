@@ -5,7 +5,7 @@
  */
 
 //! The compiled regular expressions of RegExp objects, which call the libregex_rust crate directly, where C++ code goes
-//! through the wrappers of Libraries/LibRegex/ECMAScriptRegex.cpp and RustRegex.cpp.
+//! through the C interface of libregex_rust, as the C++ callers of LibRegex do.
 
 use core::cell::RefCell;
 
