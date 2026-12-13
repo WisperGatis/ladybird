@@ -20,7 +20,7 @@ include(hsts_preload)
 list(APPEND SOURCES ${HSTS_PRELOAD_SOURCES})
 
 ladybird_lib(LibHTTP http)
-import_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libhttp_rust FFI_HEADER RustFFI.h)
+import_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libhttp_rust FEATURES allocator FFI_HEADER RustFFI.h)
 target_link_libraries(LibHTTP PRIVATE libhttp_rust)
 ladybird_hide_rust_crate_symbols(LibHTTP libhttp_rust)
 test_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libhttp_rust)
