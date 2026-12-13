@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#[path = "../../../RustDemangle.rs"]
+mod rust_demangle;
+
 #[path = "../../../RustPanic.rs"]
 mod rust_panic;
 
