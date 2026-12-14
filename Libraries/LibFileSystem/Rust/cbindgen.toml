@@ -19,4 +19,4 @@ parse_deps = false
 
 [export]
 # Platform declarations that cbindgen reads on every host. They would clash with C library names on other platforms.
-exclude = ["EEXIST", "EINVAL", "EIO", "ENOENT", "EXDEV", "fcopyfile", "renamex_np", "MoveFileExW", "GetDiskFreeSpaceExA"]
+exclude = ["EEXIST", "EINVAL", "EIO", "ENOENT", "EXDEV", "fcopyfile", "renamex_np", "MoveFileExW", "GetDiskFreeSpaceExA", "ladybird_rust_panic", "ladybird_rust_panic_will_abort"]
