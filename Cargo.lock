@@ -958,6 +958,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "librequests_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libtextcodec_rust"
 version = "0.1.0"
 dependencies = [
