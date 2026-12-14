@@ -821,6 +821,7 @@ dependencies = [
 name = "libcrypto_rust"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "cbindgen",
  "ladybird_allocator",
  "rustc-demangle",

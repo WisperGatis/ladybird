@@ -11,6 +11,7 @@ default = []
 allocator = ["dep:ladybird_allocator"]
 
 [dependencies]
+base64 = "0.22"
 ladybird_allocator = { path = "../../RustAllocator", optional = true }
 rustc-demangle = "0.1"
 
