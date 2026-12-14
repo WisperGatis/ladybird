@@ -5,96 +5,98 @@
  */
 
 #include <LibCompress/GenericZlib.h>
-
-#include <zlib.h>
+#include <LibCompress/Generated/LibCompressRustFFI.h>
 
 namespace Compress {
 
-static Error handle_zlib_error(int ret)
+static u8 ffi_format(GenericZlibFormat format)
 {
-    switch (ret) {
-    case Z_ERRNO:
-        return Error::from_errno(errno);
-    case Z_NEED_DICT:
-        // Z_NEED_DICT if the input data needed a dictionary
+    switch (format) {
+    case GenericZlibFormat::Raw:
+        return LC_FORMAT_RAW;
+    case GenericZlibFormat::Zlib:
+        return LC_FORMAT_ZLIB;
+    case GenericZlibFormat::Gzip:
+        return LC_FORMAT_GZIP;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+static u8 ffi_compression_level(GenericZlibCompressionLevel compression_level)
+{
+    switch (compression_level) {
+    case GenericZlibCompressionLevel::Fastest:
+        return LC_LEVEL_FASTEST;
+    case GenericZlibCompressionLevel::Default:
+        return LC_LEVEL_DEFAULT;
+    case GenericZlibCompressionLevel::Best:
+        return LC_LEVEL_BEST;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+static Error handle_codec_error(int status)
+{
+    switch (status) {
+    case LC_STATUS_NEEDS_DICTIONARY:
+        // The input data needed a preset dictionary, which this decoder does not support.
         return Error::from_string_literal("zlib data needs dictionary");
-    case Z_DATA_ERROR:
-        // Z_DATA_ERROR if the input data was corrupted
+    case LC_STATUS_DATA_ERROR:
+        // The input data was corrupted.
         return Error::from_string_literal("zlib data error");
-    case Z_STREAM_ERROR:
-        // Z_STREAM_ERROR if the parameters are invalid, such as a null pointer to the structure
+    case LC_STATUS_STREAM_ERROR:
         return Error::from_string_literal("zlib stream error");
-    case Z_VERSION_ERROR:
-        // Z_VERSION_ERROR if the zlib library version is incompatible with the version assumed by the caller
-        return Error::from_string_literal("zlib version mismatch");
-    case Z_MEM_ERROR:
-        // Z_MEM_ERROR if there was not enough memory
-        return Error::from_errno(ENOMEM);
     default:
         VERIFY_NOT_REACHED();
     }
 }
 
-GenericZlibDecompressor::GenericZlibDecompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, z_stream* zstream)
+GenericZlibDecompressor::GenericZlibDecompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, LibCompressInflater* inflater)
     : m_stream(move(stream))
-    , m_zstream(zstream)
+    , m_inflater(inflater)
     , m_buffer(move(buffer))
 {
 }
 
-ErrorOr<z_stream*> GenericZlibDecompressor::new_z_stream(int window_bits)
+ErrorOr<LibCompressInflater*> GenericZlibDecompressor::new_inflater(GenericZlibFormat format)
 {
-    auto zstream = new (nothrow) z_stream {};
-    if (!zstream)
+    auto* inflater = libcompress_inflate_new(ffi_format(format));
+    if (!inflater)
         return Error::from_errno(ENOMEM);
-
-    // The fields next_in, avail_in, zalloc, zfree and opaque must be initialized before by the caller.
-    zstream->next_in = nullptr;
-    zstream->avail_in = 0;
-    zstream->zalloc = nullptr;
-    zstream->zfree = nullptr;
-    zstream->opaque = nullptr;
-
-    if (auto ret = inflateInit2(zstream, window_bits); ret != Z_OK)
-        return handle_zlib_error(ret);
-
-    return zstream;
+    return inflater;
 }
 
 GenericZlibDecompressor::~GenericZlibDecompressor()
 {
-    inflateEnd(m_zstream);
-    delete m_zstream;
+    libcompress_inflate_free(m_inflater);
 }
 
 ErrorOr<Bytes> GenericZlibDecompressor::read_some(Bytes bytes)
 {
-    m_zstream->avail_out = bytes.size();
-    m_zstream->next_out = bytes.data();
+    if (m_pending_input.is_empty())
+        m_pending_input = TRY(m_stream->read_some(m_buffer.span()));
 
-    if (m_zstream->avail_in == 0) {
-        auto in = TRY(m_stream->read_some(m_buffer.span()));
-        m_zstream->avail_in = in.size();
-        m_zstream->next_in = m_buffer.data();
-    }
+    size_t consumed = 0;
+    size_t produced = 0;
+    auto status = libcompress_inflate(m_inflater, m_pending_input.data(), m_pending_input.size(), bytes.data(), bytes.size(), &consumed, &produced);
+    m_pending_input = m_pending_input.slice(consumed);
 
-    auto ret = inflate(m_zstream, Z_NO_FLUSH);
+    if (status != LC_STATUS_OK && status != LC_STATUS_STREAM_END && status != LC_STATUS_BUF_ERROR)
+        return handle_codec_error(status);
 
-    if (ret != Z_OK && ret != Z_STREAM_END && ret != Z_BUF_ERROR)
-        return handle_zlib_error(ret);
-
-    // We got Z_BUF_ERROR (no progress was possible), no more input, stream is EOF and no output was produced.
+    // No progress was possible, no more input, stream is EOF and no output was produced.
     // There is no way to get out of this loop, error out.
-    if (ret == Z_BUF_ERROR && m_zstream->avail_in == 0 && m_stream->is_eof() && bytes.size() == m_zstream->avail_out)
+    if (status == LC_STATUS_BUF_ERROR && m_pending_input.is_empty() && m_stream->is_eof() && produced == 0)
         return Error::from_string_literal("No decompression progress on EOF stream");
 
-    if (ret == Z_STREAM_END) {
-        inflateReset(m_zstream);
-        if (m_zstream->avail_in == 0)
+    if (status == LC_STATUS_STREAM_END) {
+        // Start a new member of the stream. Any input left over belongs to that member.
+        libcompress_inflate_reset(m_inflater);
+        if (m_pending_input.is_empty())
             m_eof = true;
     }
 
-    return bytes.slice(0, bytes.size() - m_zstream->avail_out);
+    return bytes.slice(0, produced);
 }
 
 ErrorOr<size_t> GenericZlibDecompressor::write_some(ReadonlyBytes)
@@ -116,47 +118,24 @@ void GenericZlibDecompressor::close()
 {
 }
 
-GenericZlibCompressor::GenericZlibCompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, z_stream* zstream)
+GenericZlibCompressor::GenericZlibCompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, LibCompressDeflater* deflater)
     : m_stream(move(stream))
-    , m_zstream(zstream)
+    , m_deflater(deflater)
     , m_buffer(move(buffer))
 {
 }
 
-ErrorOr<z_stream*> GenericZlibCompressor::new_z_stream(int window_bits, GenericZlibCompressionLevel compression_level)
+ErrorOr<LibCompressDeflater*> GenericZlibCompressor::new_deflater(GenericZlibFormat format, GenericZlibCompressionLevel compression_level)
 {
-    auto zstream = new (nothrow) z_stream {};
-    if (!zstream)
+    auto* deflater = libcompress_deflate_new(ffi_format(format), ffi_compression_level(compression_level));
+    if (!deflater)
         return Error::from_errno(ENOMEM);
-
-    // The fields zalloc, zfree and opaque must be initialized before by the caller.
-    zstream->zalloc = nullptr;
-    zstream->zfree = nullptr;
-    zstream->opaque = nullptr;
-
-    int level = [&] {
-        switch (compression_level) {
-        case GenericZlibCompressionLevel::Fastest:
-            return Z_BEST_SPEED;
-        case GenericZlibCompressionLevel::Default:
-            return Z_DEFAULT_COMPRESSION;
-        case GenericZlibCompressionLevel::Best:
-            return Z_BEST_COMPRESSION;
-        default:
-            VERIFY_NOT_REACHED();
-        }
-    }();
-
-    if (auto ret = deflateInit2(zstream, level, Z_DEFLATED, window_bits, MAX_MEM_LEVEL, Z_DEFAULT_STRATEGY); ret != Z_OK)
-        return handle_zlib_error(ret);
-
-    return zstream;
+    return deflater;
 }
 
 GenericZlibCompressor::~GenericZlibCompressor()
 {
-    deflateEnd(m_zstream);
-    delete m_zstream;
+    libcompress_deflate_free(m_deflater);
 }
 
 ErrorOr<Bytes> GenericZlibCompressor::read_some(Bytes)
@@ -166,24 +145,25 @@ ErrorOr<Bytes> GenericZlibCompressor::read_some(Bytes)
 
 ErrorOr<size_t> GenericZlibCompressor::write_some(ReadonlyBytes bytes)
 {
-    m_zstream->avail_in = bytes.size();
-    m_zstream->next_in = const_cast<u8*>(bytes.data());
+    auto input = bytes;
 
-    // If deflate returns with avail_out == 0, this function must be called again with the same value of the flush parameter
-    // and more output space (updated avail_out), until the flush is complete (deflate returns with non-zero avail_out).
+    // Keep compressing with no flush until all input is consumed. A call that fills the whole output buffer may have
+    // more output pending, so it is drained and the call is repeated.
     do {
-        m_zstream->avail_out = m_buffer.size();
-        m_zstream->next_out = m_buffer.data();
+        size_t consumed = 0;
+        size_t produced = 0;
+        auto status = libcompress_deflate(m_deflater, input.data(), input.size(), m_buffer.data(), m_buffer.size(), false, &consumed, &produced);
+        if (status != LC_STATUS_OK && status != LC_STATUS_BUF_ERROR)
+            return Error::from_string_literal("zlib stream error");
 
-        auto ret = deflate(m_zstream, Z_NO_FLUSH);
-        if (ret != Z_OK && ret != Z_BUF_ERROR)
-            return handle_zlib_error(ret);
+        input = input.slice(consumed);
+        TRY(m_stream->write_until_depleted(m_buffer.span().slice(0, produced)));
 
-        auto have = m_buffer.size() - m_zstream->avail_out;
-        TRY(m_stream->write_until_depleted(m_buffer.span().slice(0, have)));
-    } while (m_zstream->avail_out == 0);
+        if (produced != m_buffer.size())
+            break;
+    } while (true);
 
-    VERIFY(m_zstream->avail_in == 0);
+    VERIFY(input.is_empty());
     return bytes.size();
 }
 
@@ -203,25 +183,19 @@ void GenericZlibCompressor::close()
 
 ErrorOr<void> GenericZlibCompressor::finish()
 {
-    VERIFY(m_zstream->avail_in == 0);
-
-    // If the parameter flush is set to Z_FINISH, pending input is processed, pending output is flushed and deflate returns with Z_STREAM_END
-    // if there was enough output space. If deflate returns with Z_OK or Z_BUF_ERROR, this function must be called again with Z_FINISH
-    // and more output space (updated avail_out) but no more input data, until it returns with Z_STREAM_END or an error.
+    // Finish the stream with no more input. Each call writes at most one buffer of output, so repeat until the codec
+    // reports the end of the stream.
     while (true) {
-        m_zstream->avail_out = m_buffer.size();
-        m_zstream->next_out = m_buffer.data();
+        size_t consumed = 0;
+        size_t produced = 0;
+        auto status = libcompress_deflate(m_deflater, nullptr, 0, m_buffer.data(), m_buffer.size(), true, &consumed, &produced);
+        if (status != LC_STATUS_OK && status != LC_STATUS_STREAM_END && status != LC_STATUS_BUF_ERROR)
+            return Error::from_string_literal("zlib stream error");
 
-        auto ret = deflate(m_zstream, Z_FINISH);
-        if (ret == Z_STREAM_END || ret == Z_BUF_ERROR || ret == Z_OK) {
-            auto have = m_buffer.size() - m_zstream->avail_out;
-            TRY(m_stream->write_until_depleted(m_buffer.span().slice(0, have)));
+        TRY(m_stream->write_until_depleted(m_buffer.span().slice(0, produced)));
 
-            if (ret == Z_STREAM_END)
-                return {};
-        } else {
-            return handle_zlib_error(ret);
-        }
+        if (status == LC_STATUS_STREAM_END)
+            return {};
     }
 }
 

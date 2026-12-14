@@ -7,7 +7,15 @@ set(SOURCES
 )
 
 ladybird_lib(LibCompress compress)
-target_link_libraries(LibCompress PRIVATE LibCore LibCrypto)
+import_rust_crate(
+    MANIFEST_PATH Rust/Cargo.toml
+    CRATE_NAME libcompress_rust
+    FEATURES allocator
+    FFI_OUTPUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/Generated
+    FFI_HEADER LibCompressRustFFI.h
+)
+target_link_libraries(LibCompress PRIVATE LibCore LibCrypto libcompress_rust)
 
-target_link_libraries(LibCompress PRIVATE ZLIB::ZLIB)
 target_link_libraries(LibCompress PRIVATE ${BROTLI_TARGETS})
+ladybird_hide_rust_crate_symbols(LibCompress libcompress_rust)
+test_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libcompress_rust)

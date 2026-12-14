@@ -20,7 +20,7 @@ public:
     static ErrorOr<ByteBuffer> decompress_all(ReadonlyBytes);
 
 private:
-    GzipDecompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, z_stream* zstream)
+    GzipDecompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, LibCompressInflater* zstream)
         : GenericZlibDecompressor(move(buffer), move(stream), zstream)
     {
     }
@@ -32,7 +32,7 @@ public:
     static ErrorOr<ByteBuffer> compress_all(ReadonlyBytes, GenericZlibCompressionLevel = GenericZlibCompressionLevel::Default);
 
 private:
-    GzipCompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, z_stream* zstream)
+    GzipCompressor(AK::FixedArray<u8> buffer, MaybeOwned<Stream> stream, LibCompressDeflater* zstream)
         : GenericZlibCompressor(move(buffer), move(stream), zstream)
     {
     }
