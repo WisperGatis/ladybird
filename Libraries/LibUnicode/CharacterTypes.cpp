@@ -13,6 +13,7 @@
 #include <AK/Traits.h>
 #include <LibUnicode/CharacterTypes.h>
 #include <LibUnicode/ICU.h>
+#include <LibUnicode/RustFFI.h>
 
 #include <unicode/uchar.h>
 #include <unicode/uniset.h>
@@ -182,7 +183,7 @@ bool code_point_has_separator_general_category(u32 code_point)
 
 bool code_point_has_space_separator_general_category(u32 code_point)
 {
-    return code_point_has_general_category(code_point, U_SPACE_SEPARATOR);
+    return FFI::icu_code_point_has_space_separator_general_category(code_point);
 }
 
 bool code_point_has_symbol_general_category(u32 code_point)
@@ -275,12 +276,12 @@ bool code_point_has_default_ignorable_code_point_property(u32 code_point)
 
 bool code_point_has_identifier_start_property(u32 code_point)
 {
-    return u_isIDStart(static_cast<UChar32>(code_point));
+    return FFI::icu_code_point_has_identifier_start_property(code_point);
 }
 
 bool code_point_has_identifier_continue_property(u32 code_point)
 {
-    return u_isIDPart(static_cast<UChar32>(code_point));
+    return FFI::icu_code_point_has_identifier_continue_property(code_point);
 }
 
 bool code_point_has_regional_indicator_property(u32 code_point)
@@ -754,11 +755,6 @@ bool unicode_property_all_case_equivalents_match(u32, unsigned char const*, size
 bool unicode_resolve_property(unsigned char const*, size_t, unsigned char const*, size_t, unsigned char*, u32*);
 bool unicode_resolved_property_matches(u32, unsigned char, u32);
 
-bool unicode_code_point_has_space_separator_general_category(u32);
-
-bool unicode_code_point_has_identifier_start_property(u32);
-bool unicode_code_point_has_identifier_continue_property(u32);
-
 bool unicode_is_string_property(unsigned char const*, size_t);
 bool unicode_is_valid_ecma262_property(unsigned char const*, size_t, unsigned char const*, size_t);
 u32 unicode_get_string_property_data(unsigned char const*, size_t, u32*, u32);
@@ -850,20 +846,6 @@ extern "C" bool unicode_resolved_property_matches(u32 code_point, unsigned char 
     VERIFY_NOT_REACHED();
 }
 
-extern "C" bool unicode_code_point_has_space_separator_general_category(u32 code_point)
-{
-    return Unicode::code_point_has_space_separator_general_category(code_point);
-}
-
-extern "C" bool unicode_code_point_has_identifier_start_property(u32 code_point)
-{
-    return Unicode::code_point_has_identifier_start_property(code_point);
-}
-
-extern "C" bool unicode_code_point_has_identifier_continue_property(u32 code_point)
-{
-    return Unicode::code_point_has_identifier_continue_property(code_point);
-}
 
 extern "C" bool unicode_is_string_property(unsigned char const* name_ptr, size_t name_len)
 {

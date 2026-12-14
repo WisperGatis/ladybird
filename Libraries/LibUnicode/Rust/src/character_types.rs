@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+use crate::rust_panic::abort_on_panic;
+use icu_properties::props::{GeneralCategory, IdContinue, IdStart};
+use icu_properties::{CodePointMapData, CodePointSetData};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum PropertyKind {
@@ -66,11 +70,6 @@ unsafe extern "C" {
     ) -> bool;
 
     fn unicode_resolved_property_matches(code_point: u32, kind: u8, id: u32) -> bool;
-
-    fn unicode_code_point_has_space_separator_general_category(code_point: u32) -> bool;
-
-    fn unicode_code_point_has_identifier_start_property(code_point: u32) -> bool;
-    fn unicode_code_point_has_identifier_continue_property(code_point: u32) -> bool;
 
     fn unicode_is_string_property(name_ptr: *const u8, name_len: usize) -> bool;
 
@@ -177,11 +176,10 @@ pub fn resolved_property_matches(code_point: u32, property: ResolvedProperty) ->
 #[inline(always)]
 pub fn code_point_has_space_separator_general_category(code_point: u32) -> bool {
     if is_ascii(code_point) {
-        return code_point == ' ' as u32 || code_point == 0xa0;
+        return code_point == ' ' as u32;
     }
 
-    // SAFETY: This forwards only a scalar value to the C++ helper.
-    unsafe { unicode_code_point_has_space_separator_general_category(code_point) }
+    CodePointMapData::<GeneralCategory>::new().get32(code_point) == GeneralCategory::SpaceSeparator
 }
 
 #[inline(always)]
@@ -190,8 +188,7 @@ pub fn code_point_has_identifier_start_property(code_point: u32) -> bool {
         return is_ascii_alpha(code_point);
     }
 
-    // SAFETY: This forwards only a scalar value to the C++ helper.
-    unsafe { unicode_code_point_has_identifier_start_property(code_point) }
+    CodePointSetData::new::<IdStart>().contains32(code_point)
 }
 
 #[inline(always)]
@@ -200,8 +197,28 @@ pub fn code_point_has_identifier_continue_property(code_point: u32) -> bool {
         return is_ascii_alphanumeric(code_point) || code_point == '_' as u32;
     }
 
-    // SAFETY: This forwards only a scalar value to the C++ helper.
-    unsafe { unicode_code_point_has_identifier_continue_property(code_point) }
+    CodePointSetData::new::<IdContinue>().contains32(code_point)
+}
+
+/// # Safety
+/// Takes only a scalar value, so there are no pointer preconditions.
+#[unsafe(no_mangle)]
+pub extern "C" fn icu_code_point_has_space_separator_general_category(code_point: u32) -> bool {
+    abort_on_panic(|| code_point_has_space_separator_general_category(code_point))
+}
+
+/// # Safety
+/// Takes only a scalar value, so there are no pointer preconditions.
+#[unsafe(no_mangle)]
+pub extern "C" fn icu_code_point_has_identifier_start_property(code_point: u32) -> bool {
+    abort_on_panic(|| code_point_has_identifier_start_property(code_point))
+}
+
+/// # Safety
+/// Takes only a scalar value, so there are no pointer preconditions.
+#[unsafe(no_mangle)]
+pub extern "C" fn icu_code_point_has_identifier_continue_property(code_point: u32) -> bool {
+    abort_on_panic(|| code_point_has_identifier_continue_property(code_point))
 }
 
 pub fn is_string_property(name: &str) -> bool {
@@ -256,4 +273,59 @@ pub fn get_case_closure(code_point: u32, out_buffer: &mut [u32]) -> usize {
     // SAFETY: `out_buffer` is writable for `capacity` elements and the C++
     // helper writes at most that many entries.
     unsafe { unicode_get_case_closure(code_point, out_buffer.as_mut_ptr(), capacity) as usize }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn space_separator_matches_icu() {
+        assert!(code_point_has_space_separator_general_category(0x20));
+        assert!(code_point_has_space_separator_general_category(0xA0));
+        assert!(code_point_has_space_separator_general_category(0x3000));
+        assert!(!code_point_has_space_separator_general_category(0x09));
+        assert!(!code_point_has_space_separator_general_category('a' as u32));
+        assert!(!code_point_has_space_separator_general_category(0x2028));
+    }
+
+    #[test]
+    fn identifier_start_matches_icu() {
+        assert!(code_point_has_identifier_start_property('a' as u32));
+        assert!(code_point_has_identifier_start_property('Z' as u32));
+        assert!(code_point_has_identifier_start_property(0xE9));
+        assert!(code_point_has_identifier_start_property(0x4E00));
+        assert!(!code_point_has_identifier_start_property('_' as u32));
+        assert!(!code_point_has_identifier_start_property('1' as u32));
+        assert!(!code_point_has_identifier_start_property('$' as u32));
+        assert!(!code_point_has_identifier_start_property(0x0301));
+    }
+
+    #[test]
+    fn identifier_continue_matches_icu() {
+        assert!(code_point_has_identifier_continue_property('_' as u32));
+        assert!(code_point_has_identifier_continue_property('1' as u32));
+        assert!(code_point_has_identifier_continue_property(0x0301));
+        assert!(code_point_has_identifier_continue_property(0x0660));
+        assert!(!code_point_has_identifier_continue_property('$' as u32));
+        assert!(!code_point_has_identifier_continue_property(' ' as u32));
+    }
+
+    #[test]
+    fn c_abi_wrappers_agree_with_safe_functions() {
+        for cp in [0, 0x20, 0x41, 0x5F, 0xA0, 0xE9, 0x0301, 0x3000, 0x4E00, 0x10FFFF] {
+            assert_eq!(
+                icu_code_point_has_space_separator_general_category(cp),
+                code_point_has_space_separator_general_category(cp)
+            );
+            assert_eq!(
+                icu_code_point_has_identifier_start_property(cp),
+                code_point_has_identifier_start_property(cp)
+            );
+            assert_eq!(
+                icu_code_point_has_identifier_continue_property(cp),
+                code_point_has_identifier_continue_property(cp)
+            );
+        }
+    }
 }
