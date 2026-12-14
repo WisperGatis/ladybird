@@ -17,6 +17,8 @@ mod rust_demangle;
 #[path = "../../../RustPanic.rs"]
 mod rust_panic;
 
+mod lookup_result;
+
 use std::ptr;
 use std::slice;
 
