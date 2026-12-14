@@ -5,6 +5,15 @@
  */
 
 #include <LibThreading/Thread.h>
+#include <LibThreadingRustFFI.h>
+
+// The state machine transitions are computed by the Rust crate in Rust/src/thread_state.rs. These values must match.
+static_assert(static_cast<u8>(Threading::ThreadState::Startable) == 0);
+static_assert(static_cast<u8>(Threading::ThreadState::Running) == 1);
+static_assert(static_cast<u8>(Threading::ThreadState::Exited) == 2);
+static_assert(static_cast<u8>(Threading::ThreadState::Detached) == 3);
+static_assert(static_cast<u8>(Threading::ThreadState::DetachedExited) == 4);
+static_assert(static_cast<u8>(Threading::ThreadState::Joined) == 5);
 
 namespace Threading {
 
@@ -49,18 +58,16 @@ pthread_t Thread::tid() const { return m_tid; }
 
 ThreadState Thread::state() const { return m_state; }
 
-bool Thread::is_started() const { return m_state != ThreadState::Startable; }
+bool Thread::is_started() const { return ladybird_threading_state_is_started(static_cast<u8>(m_state.load())); }
 
 bool Threading::Thread::needs_to_be_joined() const
 {
-    auto state = m_state.load();
-    return state == ThreadState::Running || state == ThreadState::Exited;
+    return ladybird_threading_state_needs_to_be_joined(static_cast<u8>(m_state.load()));
 }
 
 bool Threading::Thread::has_exited() const
 {
-    auto state = m_state.load();
-    return state == ThreadState::Joined || state == ThreadState::Exited || state == ThreadState::DetachedExited;
+    return ladybird_threading_state_has_exited(static_cast<u8>(m_state.load()));
 }
 
 void Thread::start()
@@ -100,19 +107,16 @@ void Thread::start()
 
             auto exit_code = self->m_action();
 
-            auto expected = Threading::ThreadState::Running;
-            // This code might race with a call to detach().
-            if (!self->m_state.compare_exchange_strong(expected, Threading::ThreadState::Exited)) {
-                // If the original state was Detached, we need to set to DetachedExited instead.
-                if (expected == Threading::ThreadState::Detached) {
-                    if (!self->m_state.compare_exchange_strong(expected, Threading::ThreadState::DetachedExited)) {
-                        dbgln("Thread logic bug: Found thread state {} while trying to set ExitedDetached state!", expected);
-                        VERIFY_NOT_REACHED();
-                    }
-                } else {
+            // This code might race with a call to detach(), so retry the transition if the state changed under us.
+            auto expected = self->m_state.load();
+            while (true) {
+                u8 next_state = 0;
+                if (!ladybird_threading_state_after_exit(static_cast<u8>(expected), &next_state)) {
                     dbgln("Thread logic bug: Found thread state {} while trying to set Exited state!", expected);
                     VERIFY_NOT_REACHED();
                 }
+                if (self->m_state.compare_exchange_strong(expected, static_cast<Threading::ThreadState>(next_state)))
+                    break;
             }
 
             return reinterpret_cast<void*>(exit_code);
@@ -126,15 +130,20 @@ void Thread::start()
 
 void Thread::detach()
 {
-    auto expected = Threading::ThreadState::Running;
-    // This code might race with the other thread exiting.
-    if (!m_state.compare_exchange_strong(expected, Threading::ThreadState::Detached)) {
-        if (expected == Threading::ThreadState::Exited)
-            return;
+    // This code might race with the other thread exiting, so retry the transition if the state changed under us.
+    auto expected = m_state.load();
+    while (true) {
+        u8 next_state = 0;
+        if (!ladybird_threading_state_after_detach(static_cast<u8>(expected), &next_state)) {
+            if (expected == ThreadState::Exited)
+                return;
 
-        // Always report a precise error before crashing. These kinds of bugs are hard to reproduce.
-        dbgln("Thread logic bug: trying to detach {} in state {}, which is neither Started nor Exited", this, expected);
-        VERIFY_NOT_REACHED();
+            // Always report a precise error before crashing. These kinds of bugs are hard to reproduce.
+            dbgln("Thread logic bug: trying to detach {} in state {}, which is neither Started nor Exited", this, expected);
+            VERIFY_NOT_REACHED();
+        }
+        if (m_state.compare_exchange_strong(expected, static_cast<Threading::ThreadState>(next_state)))
+            break;
     }
 
     int rc = pthread_detach(m_tid);
