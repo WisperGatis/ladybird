@@ -1,4 +1,5 @@
 set(SOURCES
+    LookupResult.cpp
     Message.cpp
     Validator.cpp
 )
