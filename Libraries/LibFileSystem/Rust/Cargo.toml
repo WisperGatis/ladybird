@@ -1,0 +1,24 @@
+[package]
+name = "libfilesystem_rust"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[features]
+default = []
+allocator = ["dep:ladybird_allocator"]
+
+[dependencies]
+ladybird_allocator = { path = "../../RustAllocator", optional = true }
+rustc-demangle = "0.1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+cbindgen = "0.29"
+
+[lints]
+workspace = true

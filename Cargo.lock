@@ -844,6 +844,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "libfilesystem_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "ladybird_allocator",
+ "libc",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libgfx_rust"
 version = "0.1.0"
 dependencies = [

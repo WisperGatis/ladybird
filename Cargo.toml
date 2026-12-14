@@ -4,6 +4,7 @@ members = [
     "Libraries/LibCrypto/Rust",
     "Libraries/LibDNS/Rust",
     "Libraries/LibDatabase/Rust",
+    "Libraries/LibFileSystem/Rust",
     "Libraries/LibHTTP/Rust",
     "Libraries/LibMedia/Rust",
     "Libraries/LibCompositing/Rust",
