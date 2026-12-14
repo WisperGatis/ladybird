@@ -983,6 +983,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libthreading_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "ladybird_allocator",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libtls_rust"
 version = "0.1.0"
 dependencies = [
