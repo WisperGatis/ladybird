@@ -23,32 +23,21 @@
 #include <LibDNS/Validator.h>
 #include <LibThreading/ThreadPool.h>
 
+struct DnsLookupResult;
+
 namespace DNS {
 
-class LookupResult : public AtomicRefCounted<LookupResult>
+class DNS_API LookupResult : public AtomicRefCounted<LookupResult>
     , public Weakable<LookupResult> {
 public:
-    explicit LookupResult(Messages::DomainName name)
-        : m_name(move(name))
-    {
-    }
+    explicit LookupResult(Messages::DomainName name);
+    ~LookupResult();
+    LookupResult(LookupResult const&) = delete;
+    LookupResult& operator=(LookupResult const&) = delete;
 
-    Vector<Variant<IPv4Address, IPv6Address>> cached_addresses() const
-    {
-        Vector<Variant<IPv4Address, IPv6Address>> result;
-        for (auto const& re : m_cached_records) {
-            re.record.record.visit(
-                [&](Messages::Records::A const& a) { result.append(a.address); },
-                [&](Messages::Records::AAAA const& aaaa) { result.append(aaaa.address); },
-                [](auto&) { });
-        }
-        return result;
-    }
-
-    bool has_cached_addresses() const
-    {
-        return has_record_of_type(Messages::ResourceType::A) || has_record_of_type(Messages::ResourceType::AAAA);
-    }
+    // Address accessors read from the Rust address store (LookupResult.cpp), which mirrors the A and AAAA records above.
+    Vector<Variant<IPv4Address, IPv6Address>> cached_addresses() const;
+    bool has_cached_addresses() const;
 
     void check_expiration()
     {
@@ -68,6 +57,9 @@ public:
             }
         }
 
+        if (!expired_types.is_empty())
+            rebuild_address_mirror();
+
         // Once the last record of a type expires, we no longer know anything about that type so forget it ever existed.
         for (auto type : expired_types) {
             if (!has_record_of_type(type))
@@ -82,6 +74,7 @@ public:
     {
         m_valid = true;
         auto expiration = received_at + AK::Duration::from_seconds(record.ttl);
+        mirror_address(record);
         m_cached_records.append({ move(record), expiration });
     }
 
@@ -168,8 +161,13 @@ private:
         AK::UnixDateTime expiration;
     };
 
+    void mirror_address(Messages::ResourceRecord const& record);
+    void rebuild_address_mirror();
+
     Vector<RecordWithExpiration> m_cached_records;
     HashTable<Messages::ResourceType> m_queried_types;
+    // Owned Rust handle holding the A and AAAA addresses in m_cached_records, in the same order.
+    DnsLookupResult* m_address_mirror { nullptr };
 };
 
 class Resolver {
