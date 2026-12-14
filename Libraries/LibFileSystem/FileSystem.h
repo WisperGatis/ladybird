@@ -14,7 +14,7 @@
 #include <AK/StringView.h>
 #include <LibCore/File.h>
 #include <LibCore/System.h>
-#include <LibFileSystem/RustFFI.h>
+#include <LibFileSystem/LibFileSystemRustFFI.h>
 #include <sys/stat.h>
 
 namespace FileSystem {

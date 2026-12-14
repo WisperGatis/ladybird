@@ -14,6 +14,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=cbindgen.toml");
     println!("cargo:rerun-if-changed=src");
-    cbindgen::generate(manifest_dir)?.write_to_file(out_dir.join("RustFFI.h"));
+    cbindgen::generate(manifest_dir)?.write_to_file(out_dir.join("LibFileSystemRustFFI.h"));
     Ok(())
 }
