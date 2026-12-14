@@ -8,6 +8,7 @@
 #include <AK/Function.h>
 #include <AK/Time.h>
 #include <LibCore/ArgsParser.h>
+#include <LibTest/Generated/LibTestRustFFI.h>
 #include <LibTest/Macros.h>
 #include <LibTest/TestResult.h>
 #include <LibTest/TestSuite.h>
@@ -94,20 +95,16 @@ void disable_reporting()
 
 static ByteString test_result_to_string(TestResult result)
 {
-    switch (result) {
-    case TestResult::NotRun:
-        return "Not run";
-    case TestResult::Passed:
-        return "Completed";
-    case TestResult::Failed:
-        return "Failed";
-    case TestResult::Rejected:
-        return "Rejected";
-    case TestResult::Overrun:
-        return "Ran out of randomness";
-    default:
-        return "Unknown TestResult";
-    }
+    return ByteString(ladybird_test_result_name(static_cast<u8>(result)));
+}
+
+// Name matching uses the glob matcher in Libraries/LibTest/Rust, which follows AK's StringUtils::matches.
+static bool name_matches(ByteString const& name, ByteString const& pattern)
+{
+    return ladybird_test_glob_matches(
+        reinterpret_cast<u8 const*>(name.characters()), name.length(),
+        reinterpret_cast<u8 const*>(pattern.characters()), pattern.length(),
+        true);
 }
 
 int TestSuite::main(ByteString const& suite_name, Span<StringView> arguments)
@@ -151,7 +148,7 @@ Vector<NonnullRefPtr<TestCase>> TestSuite::find_cases(ByteString const& search, 
 {
     Vector<NonnullRefPtr<TestCase>> matches;
     for (auto& t : m_cases) {
-        if (!search.is_empty() && !t->name().matches(search, CaseSensitivity::CaseInsensitive)) {
+        if (!search.is_empty() && !name_matches(t->name(), search)) {
             continue;
         }
 
