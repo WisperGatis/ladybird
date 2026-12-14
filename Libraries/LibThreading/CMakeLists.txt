@@ -8,7 +8,6 @@ import_rust_crate(
     MANIFEST_PATH Rust/Cargo.toml
     CRATE_NAME libthreading_rust
     FEATURES allocator
-    FFI_OUTPUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/Generated
     FFI_HEADER LibThreadingRustFFI.h
 )
 test_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libthreading_rust)
