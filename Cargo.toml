@@ -17,6 +17,7 @@ members = [
     "Libraries/LibRegex/Rust",
     "Libraries/LibRequests/Rust",
     "Libraries/LibTextCodec/Rust",
+    "Libraries/LibThreading/Rust",
     "Libraries/LibUnicode/Rust",
     "Libraries/LibURL/Rust",
     "Libraries/LibWasm/Rust",
