@@ -22,6 +22,7 @@ members = [
     "Libraries/LibWeb/ContentBlocker/Rust",
     "Libraries/LibWeb/Rust",
     "Libraries/LibWeb/HTML/Parser/Rust",
+    "Libraries/LibXML/Rust",
     "Libraries/RustAllocator",
 ]
 exclude = [
