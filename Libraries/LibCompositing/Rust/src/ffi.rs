@@ -874,3 +874,60 @@ pub unsafe extern "C" fn visual_context_tree_test_builder_destroy(builder: *mut 
     // SAFETY: The caller hands over the boxed tree the create call returned.
     drop(unsafe { Box::from_raw(builder.cast::<crate::visual_context::VisualContextTree>()) });
 }
+
+/// The duration of a smooth or momentum scroll from one offset to another, in seconds. `kind` is
+/// the C++ `ScrollAnimationKind`: 1 is momentum, anything else a smooth scroll.
+#[unsafe(no_mangle)]
+pub extern "C" fn ladybird_smooth_scroll_duration_seconds(
+    start_x: f32,
+    start_y: f32,
+    destination_x: f32,
+    destination_y: f32,
+    pixels_per_css_pixel: f64,
+    kind: u8,
+) -> f64 {
+    crate::smooth_scroll::duration_in_seconds(
+        crate::smooth_scroll::ScrollOffset { x: start_x, y: start_y },
+        crate::smooth_scroll::ScrollOffset {
+            x: destination_x,
+            y: destination_y,
+        },
+        pixels_per_css_pixel,
+        crate::smooth_scroll::ScrollAnimationKind::from_u8(kind),
+    )
+}
+
+/// Samples a smooth or momentum scroll at `elapsed_seconds`, writing the offset to `out_x` and
+/// `out_y`. Returns true once the animation has reached its destination.
+///
+/// # Safety
+/// `out_x` and `out_y` must be valid for writes of one `f32` each.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ladybird_smooth_scroll_sample(
+    start_x: f32,
+    start_y: f32,
+    destination_x: f32,
+    destination_y: f32,
+    duration_seconds: f64,
+    elapsed_seconds: f64,
+    kind: u8,
+    out_x: *mut f32,
+    out_y: *mut f32,
+) -> bool {
+    let sample = crate::smooth_scroll::sample(
+        crate::smooth_scroll::ScrollOffset { x: start_x, y: start_y },
+        crate::smooth_scroll::ScrollOffset {
+            x: destination_x,
+            y: destination_y,
+        },
+        duration_seconds,
+        elapsed_seconds,
+        crate::smooth_scroll::ScrollAnimationKind::from_u8(kind),
+    );
+    // SAFETY: The caller guarantees both out pointers are valid for writes.
+    unsafe {
+        *out_x = sample.offset.x;
+        *out_y = sample.offset.y;
+    }
+    sample.complete
+}
