@@ -1002,6 +1002,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libsyntax_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "ladybird_allocator",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libtextcodec_rust"
 version = "0.1.0"
 dependencies = [
