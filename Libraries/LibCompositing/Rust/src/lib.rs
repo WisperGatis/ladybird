@@ -22,6 +22,7 @@ pub mod filter_bytes;
 pub mod force_dark;
 pub mod host;
 pub mod node_slot_id;
+pub mod smooth_scroll;
 #[cfg(test)]
 mod test_stubs;
 pub mod visual_animation;
