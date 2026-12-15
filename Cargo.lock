@@ -988,6 +988,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libsandbox_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "ladybird_allocator",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libsyntax_rust"
 version = "0.1.0"
 dependencies = [
