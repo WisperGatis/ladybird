@@ -1036,6 +1036,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libwakelock_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "ladybird_allocator",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libwasm_cranelift"
 version = "0.1.0"
 dependencies = [
