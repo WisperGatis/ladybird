@@ -15,6 +15,7 @@ members = [
     "Libraries/LibJS/JIT/Rust",
     "Libraries/LibJS/Rust",
     "Libraries/LibJS/Rust/macros",
+    "Libraries/LibMain/Rust",
     "Libraries/LibRegex/Rust",
     "Libraries/LibTextCodec/Rust",
     "Libraries/LibThreading/Rust",
