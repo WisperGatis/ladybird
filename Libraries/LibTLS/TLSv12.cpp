@@ -5,10 +5,12 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Format.h>
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/Promise.h>
-#include <LibCrypto/OpenSSL.h>
 #include <LibTLS/TLSv12.h>
+#include <RustFFI.h>
+#include <string.h>
 
 #ifdef AK_OS_WINDOWS
 #    include <AK/Windows.h>
@@ -17,10 +19,6 @@
 #    define FD_SET_ FD_SET
 #endif
 
-#include <openssl/bio.h>
-#include <openssl/err.h>
-#include <openssl/ssl.h>
-
 namespace TLS {
 
 static ErrorOr<void> validate_host(ByteString const& host)
@@ -28,6 +26,17 @@ static ErrorOr<void> validate_host(ByteString const& host)
     if (host.contains('\0'))
         return Error::from_string_literal("TLS host contains an embedded NUL");
     return {};
+}
+
+// Prints the OpenSSL errors captured by the Rust side, one line per error, as the former ERR_print_errors_cb did.
+static void print_openssl_errors(LibTlsConnection const* connection)
+{
+    size_t length = 0;
+    auto const* errors = libtls_connection_openssl_errors(connection, &length);
+    for (auto line : StringView { reinterpret_cast<char const*>(errors), length }.split_view('\n')) {
+        if (!line.is_empty())
+            dbgln("{}", line);
+    }
 }
 
 ErrorOr<NonnullOwnPtr<TLSv12>> TLSv12::connect(ByteString const& host, u16 port, Options options)
@@ -60,67 +69,62 @@ void TLSv12::handle_fatal_error()
 {
     // If this error occurs then no further I/O operations should be performed
     // on the connection and SSL_shutdown() must not be called.
-    SSL_free(m_ssl);
-    m_ssl = nullptr;
+    libtls_connection_free_ssl(m_connection);
 
     m_socket->close();
 }
 
 ErrorOr<Bytes> TLSv12::read_some(Bytes bytes)
 {
-    if (!m_ssl)
+    if (!libtls_connection_has_ssl(m_connection))
         return Error::from_string_literal("SSL connection is closed");
 
-    auto ret = SSL_read(m_ssl, bytes.data(), bytes.size());
-    if (ret <= 0) {
-        switch (SSL_get_error(m_ssl, ret)) {
-        case SSL_ERROR_ZERO_RETURN:
-            if (auto const pending = TRY(pending_bytes()); pending > 0)
-                return Error::from_errno(EAGAIN);
-            close();
-            return Bytes { bytes.data(), 0 };
-        case SSL_ERROR_WANT_READ:
-        case SSL_ERROR_WANT_WRITE:
+    size_t read = 0;
+    switch (libtls_connection_read(m_connection, bytes.data(), bytes.size(), &read)) {
+    case LibTlsStatus::LibTlsStatus_Ok:
+        return Bytes { bytes.data(), read };
+    case LibTlsStatus::LibTlsStatus_ZeroReturn:
+        if (auto const pending = TRY(pending_bytes()); pending > 0)
             return Error::from_errno(EAGAIN);
-        case SSL_ERROR_SSL:
-            handle_fatal_error();
-            ERR_print_errors_cb(openssl_print_errors, nullptr);
-            return Error::from_string_literal("Fatal SSL error reading from SSL connection");
-        case SSL_ERROR_SYSCALL:
-            handle_fatal_error();
-            return Error::from_errno(errno);
-        default:
-            return Error::from_string_literal("Failed reading from SSL connection");
-        }
+        close();
+        return Bytes { bytes.data(), 0 };
+    case LibTlsStatus::LibTlsStatus_WantRead:
+    case LibTlsStatus::LibTlsStatus_WantWrite:
+        return Error::from_errno(EAGAIN);
+    case LibTlsStatus::LibTlsStatus_FatalSsl:
+        handle_fatal_error();
+        print_openssl_errors(m_connection);
+        return Error::from_string_literal("Fatal SSL error reading from SSL connection");
+    case LibTlsStatus::LibTlsStatus_Syscall:
+        handle_fatal_error();
+        return Error::from_errno(libtls_connection_errno(m_connection));
+    default:
+        return Error::from_string_literal("Failed reading from SSL connection");
     }
-
-    return Bytes { bytes.data(), static_cast<unsigned long>(ret) };
 }
 
 ErrorOr<size_t> TLSv12::write_some(ReadonlyBytes bytes)
 {
-    if (!m_ssl)
+    if (!libtls_connection_has_ssl(m_connection))
         return Error::from_string_literal("SSL connection is closed");
 
-    auto ret = SSL_write(m_ssl, bytes.data(), bytes.size());
-    if (ret <= 0) {
-        switch (SSL_get_error(m_ssl, ret)) {
-        case SSL_ERROR_WANT_READ:
-        case SSL_ERROR_WANT_WRITE:
-            return Error::from_errno(EAGAIN);
-        case SSL_ERROR_SSL:
-            handle_fatal_error();
-            ERR_print_errors_cb(openssl_print_errors, nullptr);
-            return Error::from_string_literal("Fatal SSL error writing to SSL connection");
-        case SSL_ERROR_SYSCALL:
-            handle_fatal_error();
-            return Error::from_errno(errno);
-        default:
-            return Error::from_string_literal("Failed writing to SSL connection");
-        }
+    size_t written = 0;
+    switch (libtls_connection_write(m_connection, bytes.data(), bytes.size(), &written)) {
+    case LibTlsStatus::LibTlsStatus_Ok:
+        return written;
+    case LibTlsStatus::LibTlsStatus_WantRead:
+    case LibTlsStatus::LibTlsStatus_WantWrite:
+        return Error::from_errno(EAGAIN);
+    case LibTlsStatus::LibTlsStatus_FatalSsl:
+        handle_fatal_error();
+        print_openssl_errors(m_connection);
+        return Error::from_string_literal("Fatal SSL error writing to SSL connection");
+    case LibTlsStatus::LibTlsStatus_Syscall:
+        handle_fatal_error();
+        return Error::from_errno(libtls_connection_errno(m_connection));
+    default:
+        return Error::from_string_literal("Failed writing to SSL connection");
     }
-
-    return ret;
 }
 
 bool TLSv12::is_eof() const
@@ -135,26 +139,32 @@ bool TLSv12::is_open() const
 
 void TLSv12::close()
 {
-    if (m_ssl)
-        SSL_shutdown(m_ssl);
+    libtls_connection_shutdown(m_connection);
 
     m_socket->close();
 }
 
 ErrorOr<size_t> TLSv12::pending_bytes() const
 {
-    if (!m_ssl)
+    size_t pending = 0;
+    if (!libtls_connection_pending(m_connection, &pending))
         return Error::from_string_literal("SSL connection is closed");
 
-    return SSL_pending(m_ssl);
+    return pending;
 }
 
 ErrorOr<bool> TLSv12::can_read_without_blocking(int timeout) const
 {
-    if (!m_ssl)
+    if (!libtls_connection_has_ssl(m_connection))
         return Error::from_string_literal("SSL connection is closed");
 
-    if (SSL_has_pending(m_ssl))
+    auto has_pending = [this] {
+        bool pending = false;
+        libtls_connection_has_pending(m_connection, &pending);
+        return pending;
+    };
+
+    if (has_pending())
         return true;
 
     auto timer = Core::ElapsedTimer();
@@ -164,8 +174,8 @@ ErrorOr<bool> TLSv12::can_read_without_blocking(int timeout) const
             break;
 
         if (!TRY(m_socket->can_read_without_blocking(timeout - elapsed)))
-            return SSL_has_pending(m_ssl);
-        if (SSL_has_pending(m_ssl))
+            return has_pending();
+        if (has_pending())
             return true;
     }
 
@@ -182,27 +192,17 @@ ErrorOr<void> TLSv12::set_close_on_exec(bool enabled)
     return m_socket->set_close_on_exec(enabled);
 }
 
-TLSv12::TLSv12(NonnullOwnPtr<Core::TCPSocket> socket, SSL_CTX* ssl_ctx, SSL* ssl)
-    : m_ssl_ctx(ssl_ctx)
-    , m_ssl(ssl)
+TLSv12::TLSv12(NonnullOwnPtr<Core::TCPSocket> socket, LibTlsConnection* connection)
+    : m_connection(connection)
     , m_socket(move(socket))
 {
     m_socket->on_ready_to_read = [this] {
         // There is something to read on the underlying TCP connection. This doesn't mean there is actual data to read from the SSL connection.
         // For example, we might have received an alert or a connection reset.
 
-        char buffer[1];
-        auto ret = SSL_peek(m_ssl, buffer, 1);
-        if (ret <= 0) {
-            switch (SSL_get_error(m_ssl, ret)) {
-            case SSL_ERROR_SSL:
-            case SSL_ERROR_SYSCALL:
-                handle_fatal_error();
-                break;
-            default:
-                break;
-            }
-        }
+        auto status = libtls_connection_peek(m_connection);
+        if (status == LibTlsStatus::LibTlsStatus_FatalSsl || status == LibTlsStatus::LibTlsStatus_Syscall)
+            handle_fatal_error();
 
         // Now that we handled possible fatal errors, we can notify the user that there is data to read.
         if (on_ready_to_read)
@@ -212,79 +212,47 @@ TLSv12::TLSv12(NonnullOwnPtr<Core::TCPSocket> socket, SSL_CTX* ssl_ctx, SSL* ssl
 
 TLSv12::~TLSv12()
 {
-    SSL_free(m_ssl);
-    SSL_CTX_free(m_ssl_ctx);
+    libtls_connection_destroy(m_connection);
 }
 
 ErrorOr<NonnullOwnPtr<TLSv12>> TLSv12::connect_internal(NonnullOwnPtr<Core::TCPSocket> socket, ByteString const& host, Options options)
 {
     TRY(socket->set_blocking(false));
 
-    auto* ssl_ctx = OPENSSL_TRY_PTR(SSL_CTX_new(TLS_client_method()));
-    ArmedScopeGuard free_ssl_ctx = [&] { SSL_CTX_free(ssl_ctx); };
+    char const* root_certificates_path = options.root_certificates_path.has_value() ? options.root_certificates_path->characters() : nullptr;
+    auto* connection = libtls_connection_create(socket->fd(), host.characters(), root_certificates_path);
+    ArmedScopeGuard destroy_connection = [&] { libtls_connection_destroy(connection); };
 
-    // Configure the client to abort the handshake if certificate verification fails.
-    SSL_CTX_set_verify(ssl_ctx, SSL_VERIFY_PEER, nullptr);
-
-    if (options.root_certificates_path.has_value()) {
-        auto path = options.root_certificates_path.value();
-        SSL_CTX_load_verify_file(ssl_ctx, path.characters());
-    } else {
-        // Use the default trusted certificate store
-#if defined(AK_OS_WINDOWS)
-        // https://stackoverflow.com/questions/9507184/can-openssl-on-windows-use-the-system-certificate-store
-        // https://docs.openssl.org/master/man7/OSSL_STORE-winstore/
-        OPENSSL_TRY(SSL_CTX_load_verify_store(ssl_ctx, "org.openssl.winstore://"));
-#else
-        OPENSSL_TRY(SSL_CTX_set_default_verify_paths(ssl_ctx));
-#endif
+    if (auto const* setup_error = libtls_connection_setup_error(connection); setup_error) {
+        print_openssl_errors(connection);
+        return Error::from_string_view(StringView { setup_error, strlen(setup_error) });
     }
 
-    // Require a minimum TLS version of TLSv1.2.
-    OPENSSL_TRY(SSL_CTX_set_min_proto_version(ssl_ctx, TLS1_2_VERSION));
-
-    auto* ssl = OPENSSL_TRY_PTR(SSL_new(ssl_ctx));
-    ArmedScopeGuard free_ssl = [&] { SSL_free(ssl); };
-
-    // Tell the server which hostname we are attempting to connect to in case the server supports multiple hosts.
-    OPENSSL_TRY(SSL_set_tlsext_host_name(ssl, host.characters()));
-
-    // Ensure we check that the server has supplied a certificate for the hostname that we were expecting.
-    OPENSSL_TRY(SSL_set1_host(ssl, host.characters()));
-
-    auto* bio = OPENSSL_TRY_PTR(BIO_new_socket(socket->fd(), 0));
-
-    // SSL takes ownership of the BIO and will handle freeing it
-    SSL_set_bio(ssl, bio, bio);
-
     while (true) {
-        auto ret = SSL_connect(ssl);
-        if (ret == 1) {
-            // Successfully connected
+        auto status = libtls_connection_handshake(connection);
+        switch (status) {
+        case LibTlsStatus::LibTlsStatus_Ok:
             break;
-        }
-
-        switch (SSL_get_error(ssl, ret)) {
-        case SSL_ERROR_WANT_READ:
+        case LibTlsStatus::LibTlsStatus_WantRead:
             wait_for_activity(socket->fd(), true);
-            break;
-        case SSL_ERROR_WANT_WRITE:
+            continue;
+        case LibTlsStatus::LibTlsStatus_WantWrite:
             wait_for_activity(socket->fd(), false);
-            break;
-        case SSL_ERROR_SSL:
-            ERR_print_errors_cb(openssl_print_errors, nullptr);
+            continue;
+        case LibTlsStatus::LibTlsStatus_FatalSsl:
+            print_openssl_errors(connection);
             return Error::from_string_literal("Fatal SSL error connecting to SSL server");
-        case SSL_ERROR_SYSCALL:
-            return Error::from_errno(errno);
+        case LibTlsStatus::LibTlsStatus_Syscall:
+            return Error::from_errno(libtls_connection_errno(connection));
         default:
             return Error::from_string_literal("Failed connecting to SSL server");
         }
+        break;
     }
 
-    free_ssl.disarm();
-    free_ssl_ctx.disarm();
+    destroy_connection.disarm();
 
-    return adopt_own(*new TLSv12(move(socket), ssl_ctx, ssl));
+    return adopt_own(*new TLSv12(move(socket), connection));
 }
 
 }

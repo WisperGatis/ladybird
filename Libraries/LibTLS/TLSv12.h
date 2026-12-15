@@ -11,6 +11,9 @@
 #include <LibCrypto/Certificate/Certificate.h>
 #include <LibTLS/OpenSSLForward.h>
 
+// Owned by the Rust implementation in Rust/src/lib.rs.
+struct LibTlsConnection;
+
 namespace TLS {
 
 struct Options {
@@ -46,14 +49,14 @@ public:
     ~TLSv12() override;
 
 private:
-    explicit TLSv12(NonnullOwnPtr<Core::TCPSocket>, SSL_CTX*, SSL*);
+    explicit TLSv12(NonnullOwnPtr<Core::TCPSocket>, LibTlsConnection*);
 
     static ErrorOr<NonnullOwnPtr<TLSv12>> connect_internal(NonnullOwnPtr<Core::TCPSocket>, ByteString const&, Options);
 
     void handle_fatal_error();
 
-    SSL_CTX* m_ssl_ctx { nullptr };
-    SSL* m_ssl { nullptr };
+    // Owns the SSL_CTX and SSL objects. Released with libtls_connection_destroy().
+    LibTlsConnection* m_connection { nullptr };
 
     // Keep this around or the socket will be closed
     NonnullOwnPtr<Core::TCPSocket> m_socket;
