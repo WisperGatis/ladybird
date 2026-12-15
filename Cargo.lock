@@ -869,6 +869,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libdiff_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "ladybird_allocator",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libdns_rust"
 version = "0.1.0"
 dependencies = [
