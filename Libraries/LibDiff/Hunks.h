@@ -15,6 +15,21 @@
 
 namespace Diff {
 
+// The text crosses into Rust as raw bytes. These helpers only change the pointer type.
+namespace Detail {
+
+inline u8 const* bytes_of(StringView view)
+{
+    return reinterpret_cast<u8 const*>(view.characters_without_null_termination());
+}
+
+inline StringView string_view_of(u8 const* data, size_t length)
+{
+    return StringView { reinterpret_cast<char const*>(data), length };
+}
+
+}
+
 struct Range {
     size_t start_line { 0 };
     size_t number_of_lines { 0 };
