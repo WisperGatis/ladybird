@@ -7,14 +7,12 @@
 
 #include <LibCompress/Zlib.h>
 
-#include <zlib.h>
-
 namespace Compress {
 
 ErrorOr<NonnullOwnPtr<ZlibDecompressor>> ZlibDecompressor::create(MaybeOwned<Stream> stream)
 {
     auto buffer = TRY(AK::FixedArray<u8>::create(16 * 1024));
-    auto zstream = TRY(GenericZlibDecompressor::new_z_stream(MAX_WBITS));
+    auto zstream = TRY(GenericZlibDecompressor::new_inflater(GenericZlibFormat::Zlib));
     return adopt_nonnull_own_or_enomem(new (nothrow) ZlibDecompressor(move(buffer), move(stream), zstream));
 }
 
@@ -26,7 +24,7 @@ ErrorOr<ByteBuffer> ZlibDecompressor::decompress_all(ReadonlyBytes bytes)
 ErrorOr<NonnullOwnPtr<ZlibCompressor>> ZlibCompressor::create(MaybeOwned<Stream> stream, GenericZlibCompressionLevel compression_level)
 {
     auto buffer = TRY(AK::FixedArray<u8>::create(16 * 1024));
-    auto zstream = TRY(GenericZlibCompressor::new_z_stream(MAX_WBITS, compression_level));
+    auto zstream = TRY(GenericZlibCompressor::new_deflater(GenericZlibFormat::Zlib, compression_level));
     return adopt_nonnull_own_or_enomem(new (nothrow) ZlibCompressor(move(buffer), move(stream), zstream));
 }
 
