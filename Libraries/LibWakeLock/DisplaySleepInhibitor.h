@@ -7,17 +7,11 @@
 #pragma once
 
 #include <AK/Error.h>
-#include <AK/OwnPtr.h>
 #include <AK/StringView.h>
 
 namespace WakeLock {
 
-namespace Detail {
-
-struct DisplaySleepInhibitorImpl;
-
-}
-
+// The inhibitor is implemented in Rust (Libraries/LibWakeLock/Rust). This class only owns its handle.
 class DisplaySleepInhibitor {
 public:
     static ErrorOr<DisplaySleepInhibitor> create(StringView reason);
@@ -31,9 +25,9 @@ public:
     ~DisplaySleepInhibitor();
 
 private:
-    explicit DisplaySleepInhibitor(NonnullOwnPtr<Detail::DisplaySleepInhibitorImpl>);
+    explicit DisplaySleepInhibitor(void* handle);
 
-    OwnPtr<Detail::DisplaySleepInhibitorImpl> m_impl;
+    void* m_handle { nullptr };
 };
 
 }
