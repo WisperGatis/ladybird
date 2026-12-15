@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-#include <AK/Debug.h>
 #include <AK/QuickSort.h>
 #include <AK/Utf8View.h>
+#include <LibGfx/Color.h>
 #include <LibSyntax/Document.h>
+#include <LibSyntax/Generated/LibSyntaxRustFFI.h>
 
 namespace Syntax {
 
@@ -48,91 +49,90 @@ bool TextDocumentLine::set_text(Document& document, StringView text)
     return true;
 }
 
+namespace {
+
+// Mirrors the C++ Gfx::TextAttributes::UnderlineStyle values on the C ABI side. Zero means "no underline style".
+enum : u8 {
+    UnderlineStyleNone = 0,
+    UnderlineStyleSolid = 1,
+    UnderlineStyleWavy = 2,
+};
+
+SyntaxSpan to_rust_span(TextDocumentSpan const& span)
+{
+    u8 underline_style = UnderlineStyleNone;
+    if (span.attributes.underline_style.has_value()) {
+        underline_style = span.attributes.underline_style.value() == Gfx::TextAttributes::UnderlineStyle::Wavy
+            ? UnderlineStyleWavy
+            : UnderlineStyleSolid;
+    }
+
+    return {
+        .start_line = span.range.start().line(),
+        .start_column = span.range.start().column(),
+        .end_line = span.range.end().line(),
+        .end_column = span.range.end().column(),
+        .data = span.data,
+        .color = span.attributes.color.value(),
+        .background_color = span.attributes.background_color.has_value() ? span.attributes.background_color.value().value() : 0,
+        .underline_color = span.attributes.underline_color.has_value() ? span.attributes.underline_color.value().value() : 0,
+        .underline_style = underline_style,
+        .has_background_color = span.attributes.background_color.has_value(),
+        .has_underline_color = span.attributes.underline_color.has_value(),
+        .bold = span.attributes.bold,
+        .is_skippable = span.is_skippable,
+    };
+}
+
+TextDocumentSpan from_rust_span(SyntaxSpan const& span)
+{
+    TextDocumentSpan result;
+    result.range = { TextPosition(span.start_line, span.start_column), TextPosition(span.end_line, span.end_column) };
+    result.data = span.data;
+    result.is_skippable = span.is_skippable;
+    result.attributes.color = Gfx::Color::from_bgra(span.color);
+    result.attributes.bold = span.bold;
+    if (span.has_background_color)
+        result.attributes.background_color = Gfx::Color::from_bgra(span.background_color);
+    if (span.has_underline_color)
+        result.attributes.underline_color = Gfx::Color::from_bgra(span.underline_color);
+    if (span.underline_style == UnderlineStyleSolid)
+        result.attributes.underline_style = Gfx::TextAttributes::UnderlineStyle::Solid;
+    else if (span.underline_style == UnderlineStyleWavy)
+        result.attributes.underline_style = Gfx::TextAttributes::UnderlineStyle::Wavy;
+    return result;
+}
+
+}
+
 void Document::set_spans(Vector<TextDocumentSpan> spans)
 {
+    // The sort stays on the C++ side. AK::quick_sort is not stable, and the order of spans with the same start decides
+    // which of them survive the merge in Libraries/LibSyntax/Rust/src/spans.rs.
     quick_sort(spans, [](TextDocumentSpan const& a, TextDocumentSpan const& b) {
         return a.range.start() < b.range.start();
     });
 
-    // The end of the TextRanges of spans are non-inclusive, i.e span range = [X,y).
-    // This transforms the span's range to be inclusive, i.e [X,Y].
-    auto adjust_end = [](TextDocumentSpan span) -> TextDocumentSpan {
-        span.range.set_end({ span.range.end().line(), span.range.end().column() == 0 ? 0 : span.range.end().column() - 1 });
-        return span;
-    };
+    Vector<SyntaxSpan> input;
+    input.ensure_capacity(spans.size());
+    for (auto const& span : spans)
+        input.append(to_rust_span(span));
 
-    Vector<TextDocumentSpan> merged_spans;
-    for (auto& span : spans) {
-        if (merged_spans.is_empty()) {
-            merged_spans.append(span);
-            continue;
-        }
-
-        auto last_span = merged_spans.last();
-
-        if (adjust_end(span).range.start() > adjust_end(last_span).range.end()) {
-            // Current span does not intersect with previous one, can simply append to merged list.
-            merged_spans.append(span);
-            continue;
-        }
-        merged_spans.take_last();
-
-        if (span.range.start() > last_span.range.start()) {
-            auto first_part = last_span;
-            first_part.range.set_end(span.range.start());
-            merged_spans.append(move(first_part));
-        }
-
-        TextDocumentSpan merged_span;
-        merged_span.range = { span.range.start(), min(span.range.end(), last_span.range.end()) };
-        merged_span.is_skippable = span.is_skippable | last_span.is_skippable;
-        merged_span.data = span.data ? span.data : last_span.data;
-        merged_span.attributes.color = last_span.attributes.color;
-        merged_span.attributes.bold = span.attributes.bold | last_span.attributes.bold;
-        merged_span.attributes.background_color = span.attributes.background_color.has_value() ? span.attributes.background_color.value() : last_span.attributes.background_color;
-        merged_span.attributes.underline_color = span.attributes.underline_color.has_value() ? span.attributes.underline_color.value() : last_span.attributes.underline_color;
-        merged_span.attributes.underline_style = span.attributes.underline_style.has_value() ? span.attributes.underline_style : last_span.attributes.underline_style;
-        merged_spans.append(move(merged_span));
-
-        if (span.range.end() == last_span.range.end())
-            continue;
-
-        if (span.range.end() > last_span.range.end()) {
-            auto last_part = span;
-            last_part.range.set_start(last_span.range.end());
-            merged_spans.append(move(last_part));
-            continue;
-        }
-
-        auto last_part = last_span;
-        last_part.range.set_start(span.range.end());
-        merged_spans.append(move(last_part));
+    // The Rust side reports the full count even when the buffer is too small, so a second call always fits.
+    Vector<SyntaxSpan> output;
+    output.resize(input.size());
+    auto count = ladybird_syntax_normalize_spans(input.data(), input.size(), output.data(), output.size());
+    if (count > output.size()) {
+        output.resize(count);
+        ladybird_syntax_normalize_spans(input.data(), input.size(), output.data(), output.size());
+    } else {
+        output.resize(count);
     }
 
     m_spans.clear();
-    TextDocumentSpan previous_span { .range = { TextPosition(0, 0), TextPosition(0, 0) }, .attributes = {} };
-    for (auto span : merged_spans) {
-        // Validate spans
-        if (!span.range.is_valid()) {
-            dbgln_if(TEXTEDITOR_DEBUG, "Invalid span {} => ignoring", span.range);
-            continue;
-        }
-        if (span.range.end() < span.range.start()) {
-            dbgln_if(TEXTEDITOR_DEBUG, "Span {} has negative length => ignoring", span.range);
-            continue;
-        }
-        if (span.range.end() < previous_span.range.start()) {
-            dbgln_if(TEXTEDITOR_DEBUG, "Spans not sorted (Span {} ends before previous span {}) => ignoring", span.range, previous_span.range);
-            continue;
-        }
-        if (span.range.start() < previous_span.range.end()) {
-            dbgln_if(TEXTEDITOR_DEBUG, "Span {} overlaps previous span {} => ignoring", span.range, previous_span.range);
-            continue;
-        }
-
-        previous_span = span;
-        m_spans.append(move(span));
-    }
+    m_spans.ensure_capacity(output.size());
+    for (auto const& span : output)
+        m_spans.append(from_rust_span(span));
 }
 
 }
