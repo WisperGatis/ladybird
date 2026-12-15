@@ -9,6 +9,7 @@ members = [
     "Libraries/LibFileSystem/Rust",
     "Libraries/LibHTTP/Rust",
     "Libraries/LibMedia/Rust",
+    "Libraries/LibSandbox/Rust",
     "Libraries/LibCompositing/Rust",
     "Libraries/LibGfx/Rust",
     "Libraries/LibImageDecoders/Rust",
