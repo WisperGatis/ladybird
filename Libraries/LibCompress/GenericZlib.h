@@ -12,9 +12,9 @@
 #include <AK/MemoryStream.h>
 #include <AK/Stream.h>
 
-extern "C" {
-typedef struct z_stream_s z_stream;
-}
+// Opaque handles to the codec state owned by the Rust crate in Rust/src/lib.rs.
+struct LibCompressInflater;
+struct LibCompressDeflater;
 
 namespace Compress {
 
@@ -22,6 +22,12 @@ enum class GenericZlibCompressionLevel : u8 {
     Fastest,
     Default,
     Best,
+};
+
+enum class GenericZlibFormat : u8 {
+    Raw,
+    Zlib,
+    Gzip,
 };
 
 class GenericZlibDecompressor : public Stream {
@@ -37,13 +43,16 @@ public:
     virtual void close() override;
 
 protected:
-    GenericZlibDecompressor(AK::FixedArray<u8>, MaybeOwned<Stream>, z_stream*);
+    GenericZlibDecompressor(AK::FixedArray<u8>, MaybeOwned<Stream>, LibCompressInflater*);
 
-    static ErrorOr<z_stream*> new_z_stream(int window_bits);
+    static ErrorOr<LibCompressInflater*> new_inflater(GenericZlibFormat);
 
 private:
     MaybeOwned<Stream> m_stream;
-    z_stream* m_zstream;
+    LibCompressInflater* m_inflater;
+
+    // Input read from m_stream that the codec has not consumed yet. It is a slice of m_buffer.
+    ReadonlyBytes m_pending_input {};
 
     bool m_eof { false };
 
@@ -64,13 +73,13 @@ public:
     ErrorOr<void> finish();
 
 protected:
-    GenericZlibCompressor(AK::FixedArray<u8>, MaybeOwned<Stream>, z_stream*);
+    GenericZlibCompressor(AK::FixedArray<u8>, MaybeOwned<Stream>, LibCompressDeflater*);
 
-    static ErrorOr<z_stream*> new_z_stream(int window_bits, GenericZlibCompressionLevel compression_level);
+    static ErrorOr<LibCompressDeflater*> new_deflater(GenericZlibFormat, GenericZlibCompressionLevel compression_level);
 
 private:
     MaybeOwned<Stream> m_stream;
-    z_stream* m_zstream;
+    LibCompressDeflater* m_deflater;
 
     AK::FixedArray<u8> m_buffer;
 };
