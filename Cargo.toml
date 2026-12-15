@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "AK/Rust",
+    "Libraries/LibCompress/Rust",
     "Libraries/LibCrypto/Rust",
     "Libraries/LibDNS/Rust",
     "Libraries/LibDiff/Rust",
