@@ -8,6 +8,8 @@ set(SOURCES
     TestSuite.cpp
 )
 
+# The imported crate target lists this directory as an include path, and CMake requires it to exist at configure time.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Generated)
 import_rust_crate(
     MANIFEST_PATH Rust/Cargo.toml
     CRATE_NAME libtest_rust
