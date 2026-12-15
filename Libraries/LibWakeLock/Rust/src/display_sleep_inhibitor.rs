@@ -23,6 +23,8 @@ mod platform {
     const IO_RETURN_SUCCESS: IOReturn = 0;
     const IOPM_ASSERTION_LEVEL_ON: u32 = 255;
 
+    #[link(name = "CoreFoundation", kind = "framework")]
+    #[link(name = "IOKit", kind = "framework")]
     unsafe extern "C" {
         fn CFStringCreateWithBytes(
             allocator: CFAllocatorRef,
