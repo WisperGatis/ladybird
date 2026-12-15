@@ -6,6 +6,7 @@
 
 #include <AK/StringBuilder.h>
 #include <LibXML/Parser/Parser.h>
+#include <LibXMLRustFFI.h>
 
 #include <libxml/encoding.h>
 #include <libxml/parser.h>
@@ -16,8 +17,6 @@
 namespace XML {
 
 static constexpr int MAX_XML_TREE_DEPTH = 5000;
-static constexpr StringView XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"sv;
-static constexpr StringView XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/"sv;
 
 struct ParserContext {
     Listener* listener { nullptr };
@@ -89,18 +88,9 @@ static ByteString xml_name_to_byte_string(xmlChar const* localname, xmlChar cons
 
 static bool is_known_xhtml_public_id(StringView public_id)
 {
-    return public_id.is_one_of(
-        "-//W3C//DTD XHTML 1.0 Transitional//EN"sv,
-        "-//W3C//DTD XHTML 1.1//EN"sv,
-        "-//W3C//DTD XHTML 1.0 Strict//EN"sv,
-        "-//W3C//DTD XHTML 1.0 Frameset//EN"sv,
-        "-//W3C//DTD XHTML Basic 1.0//EN"sv,
-        "-//W3C//DTD XHTML 1.1 plus MathML 2.0//EN"sv,
-        "-//W3C//DTD XHTML 1.1 plus MathML 2.0 plus SVG 1.1//EN"sv,
-        "-//W3C//DTD MathML 2.0//EN"sv,
-        "-//WAPFORUM//DTD XHTML Mobile 1.0//EN"sv,
-        "-//WAPFORUM//DTD XHTML Mobile 1.1//EN"sv,
-        "-//WAPFORUM//DTD XHTML Mobile 1.2//EN"sv);
+    return ladybird_xml_is_known_xhtml_public_id(
+        reinterpret_cast<uint8_t const*>(public_id.characters_without_null_termination()),
+        public_id.length());
 }
 
 static void external_subset_handler(void* ctx, xmlChar const*, xmlChar const* external_id, xmlChar const*)
@@ -245,28 +235,31 @@ static Optional<ByteString> reserved_binding_error(xmlChar const* prefix, xmlCha
     auto prefix_view = xml_char_to_string_view(prefix);
     auto uri_view = xml_char_to_string_view(uri);
 
-    if (!prefix) {
-        if (uri_view == XML_NAMESPACE)
-            return ByteString("The XML namespace must not be declared as the default namespace"sv);
-        if (uri_view == XMLNS_NAMESPACE)
-            return ByteString("The xmlns namespace must not be declared as the default namespace"sv);
-        return {};
-    }
+    auto classification = ladybird_xml_reserved_binding_error(
+        prefix ? reinterpret_cast<uint8_t const*>(prefix_view.characters_without_null_termination()) : nullptr,
+        prefix_view.length(),
+        reinterpret_cast<uint8_t const*>(uri_view.characters_without_null_termination()),
+        uri_view.length());
 
-    if (prefix_view == "xml"sv) {
-        if (uri_view == XML_NAMESPACE)
-            return {};
+    switch (classification) {
+    case LibXMLReservedBindingError::None:
+        return {};
+    case LibXMLReservedBindingError::DefaultXmlNamespace:
+        return ByteString("The XML namespace must not be declared as the default namespace"sv);
+    case LibXMLReservedBindingError::DefaultXmlnsNamespace:
+        return ByteString("The xmlns namespace must not be declared as the default namespace"sv);
+    case LibXMLReservedBindingError::XmlPrefixWrongNamespace:
         return ByteString::formatted("Namespace prefix 'xml' must be bound to the XML namespace, not '{}'", uri_view);
-    }
-    if (prefix_view == "xmlns"sv)
+    case LibXMLReservedBindingError::XmlnsPrefix:
         return ByteString("The xmlns prefix must not be declared"sv);
-    if (uri_view.is_empty())
+    case LibXMLReservedBindingError::EmptyNamespaceName:
         return ByteString::formatted("Namespace prefix '{}' must not be bound to an empty namespace name", prefix_view);
-    if (uri_view == XML_NAMESPACE)
+    case LibXMLReservedBindingError::PrefixBoundToXmlNamespace:
         return ByteString::formatted("Namespace prefix '{}' must not be bound to the XML namespace", prefix_view);
-    if (uri_view == XMLNS_NAMESPACE)
+    case LibXMLReservedBindingError::PrefixBoundToXmlnsNamespace:
         return ByteString::formatted("Namespace prefix '{}' must not be bound to the xmlns namespace", prefix_view);
-    return {};
+    }
+    VERIFY_NOT_REACHED();
 }
 
 static void start_element_ns_handler(void* ctx, xmlChar const* localname, xmlChar const* prefix,
