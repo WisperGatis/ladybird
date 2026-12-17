@@ -61,7 +61,13 @@ pkgs.mkShell {
     # Install the pinned toolchain up front so cargo and rustc work on the first
     # build, instead of relying on rustup's lazy auto-install during ninja.
     if [ -f rust-toolchain.toml ]; then
-      rustup show active-toolchain >/dev/null 2>&1 || echo "warning: could not install the toolchain pinned in rust-toolchain.toml" >&2
+      # A partial install (for example, after an interrupted first build) can leave
+      # the toolchain directory without cargo or rustc. Remove it so it is reinstalled.
+      if ! cargo --version >/dev/null 2>&1 || ! rustc --version >/dev/null 2>&1; then
+        channel="$(rustup show active-toolchain 2>/dev/null | cut -d' ' -f1)"
+        [ -n "$channel" ] && rustup toolchain uninstall "$channel" >/dev/null 2>&1
+      fi
+      cargo --version >/dev/null 2>&1 || echo "warning: could not install the toolchain pinned in rust-toolchain.toml" >&2
     fi
   '';
 }
