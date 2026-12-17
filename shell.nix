@@ -50,7 +50,18 @@ pkgs.mkShell {
     qt6.qttools
     qt6.qtwayland
 
-    # Rust (the exact toolchain is pinned in rust-toolchain.toml and rustup installs it)
+    # Rust: rustup provides the cargo/rustc proxies and reads the toolchain
+    # pinned in rust-toolchain.toml.
     rustup
   ];
+
+  shellHook = ''
+    export RUSTUP_HOME="''${RUSTUP_HOME:-$HOME/.rustup}"
+    export CARGO_HOME="''${CARGO_HOME:-$HOME/.cargo}"
+    # Install the pinned toolchain up front so cargo and rustc work on the first
+    # build, instead of relying on rustup's lazy auto-install during ninja.
+    if [ -f rust-toolchain.toml ]; then
+      rustup show active-toolchain >/dev/null 2>&1 || echo "warning: could not install the toolchain pinned in rust-toolchain.toml" >&2
+    fi
+  '';
 }
