@@ -1,6 +1,7 @@
 set(SOURCES
+    ALPNHttpVersion.cpp
     CacheSizes.cpp
-    NetworkError.h
+    NetworkError.cpp
     NetworkUsage.cpp
     Request.cpp
     RequestClient.cpp
@@ -22,4 +23,8 @@ compile_ipc(${LADYBIRD_SOURCE_DIR}/Services/RequestServer/RequestServerControlCl
 compile_ipc(${LADYBIRD_SOURCE_DIR}/Services/RequestServer/RequestServerControl.ipc ${CMAKE_BINARY_DIR}/Services/RequestServer/RequestServerControlEndpoint.h)
 
 ladybird_lib(LibRequests requests)
+import_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME librequests_rust FFI_HEADER RustFFI.h)
+target_link_libraries(LibRequests PRIVATE librequests_rust)
+ladybird_hide_rust_crate_symbols(LibRequests librequests_rust)
+test_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME librequests_rust)
 target_link_libraries(LibRequests PRIVATE LibCore LibHTTP LibIPC LibURL)
