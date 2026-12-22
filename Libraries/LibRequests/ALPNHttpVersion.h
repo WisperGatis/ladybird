@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Luke Wilde <luke@ladybird.org>
+ * Copyright (c) 2024-present, the Ladybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -20,24 +20,7 @@ enum class ALPNHttpVersion {
     Http3,
 };
 
-inline ByteString alpn_http_version_to_byte_string(ALPNHttpVersion version)
-{
-    switch (version) {
-    case ALPNHttpVersion::None:
-        return ""sv;
-    case ALPNHttpVersion::Http1_0:
-        return "http/1.0"sv;
-    case ALPNHttpVersion::Http1_1:
-        return "http/1.1"sv;
-    case ALPNHttpVersion::Http2_TLS:
-        return "h2"sv;
-    case ALPNHttpVersion::Http2_TCP:
-        return "h2c"sv;
-    case ALPNHttpVersion::Http3:
-        return "h3"sv;
-    default:
-        VERIFY_NOT_REACHED();
-    }
-}
+// The identifier names live in Libraries/LibRequests/Rust/src/alpn_http_version.rs.
+ByteString alpn_http_version_to_byte_string(ALPNHttpVersion version);
 
 }
