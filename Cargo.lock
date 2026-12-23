@@ -1083,6 +1083,7 @@ dependencies = [
  "calendrical_calculations",
  "cbindgen",
  "icu_calendar",
+ "icu_properties",
  "ladybird_allocator",
  "rustc-demangle",
 ]
