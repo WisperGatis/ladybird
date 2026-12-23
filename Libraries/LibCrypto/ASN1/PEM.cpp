@@ -4,176 +4,138 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-#include <AK/Base64.h>
-#include <AK/GenericLexer.h>
+#include <AK/Format.h>
+#include <AK/Noncopyable.h>
+#include <AK/Vector.h>
 #include <LibCrypto/ASN1/PEM.h>
+#include <RustFFI.h>
+
+// PEM framing and base64 are parsed and produced by the Rust decoder in LibCrypto/Rust (pem.rs). This file converts
+// between that C ABI and the C++ types.
 
 namespace Crypto {
 
-static PEMType pem_header_to_type(StringView header)
+namespace {
+
+// Owns a result handle from the Rust side and frees it on scope exit.
+template<typename T, void (*Free)(T*)>
+class RustHandle {
+    AK_MAKE_NONCOPYABLE(RustHandle);
+
+public:
+    explicit RustHandle(T* pointer)
+        : m_pointer(pointer)
+    {
+    }
+
+    ~RustHandle()
+    {
+        Free(m_pointer);
+    }
+
+    T* pointer() const { return m_pointer; }
+
+private:
+    T* m_pointer;
+};
+
+using PemBundleHandle = RustHandle<PemBundle, ladybird_pem_bundle_free>;
+using PemBufferHandle = RustHandle<PemBuffer, ladybird_pem_buffer_free>;
+
+PEMType pem_type_from_rust(PemType type)
 {
-    if (header == "CERTIFICATE"sv)
+    switch (type) {
+    case PemType::PemType_Unknown:
+        return PEMType::Unknown;
+    case PemType::PemType_Certificate:
         return PEMType::Certificate;
-    if (header == "PRIVATE KEY"sv)
+    case PemType::PemType_PrivateKey:
         return PEMType::PrivateKey;
-    if (header == "RSA PRIVATE KEY"sv)
-        return PEMType::RSAPrivateKey;
-    if (header == "PUBLIC KEY"sv)
+    case PemType::PemType_PublicKey:
         return PEMType::PublicKey;
-    if (header == "RSA PUBLIC KEY"sv)
+    case PemType::PemType_RsaPrivateKey:
+        return PEMType::RSAPrivateKey;
+    case PemType::PemType_RsaPublicKey:
         return PEMType::RSAPublicKey;
-    return PEMType::Unknown;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+PemType pem_type_to_rust(PEMType type)
+{
+    switch (type) {
+    case PEMType::Unknown:
+        return PemType::PemType_Unknown;
+    case PEMType::Certificate:
+        return PemType::PemType_Certificate;
+    case PEMType::PrivateKey:
+        return PemType::PemType_PrivateKey;
+    case PEMType::PublicKey:
+        return PemType::PemType_PublicKey;
+    case PEMType::RSAPrivateKey:
+        return PemType::PemType_RsaPrivateKey;
+    case PEMType::RSAPublicKey:
+        return PemType::PemType_RsaPublicKey;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+ErrorOr<Vector<DecodedPEM>> copy_blocks(PemBundle const* bundle)
+{
+    Vector<DecodedPEM> pems;
+    auto count = ladybird_pem_bundle_count(bundle);
+    TRY(pems.try_ensure_capacity(count));
+    for (size_t index = 0; index < count; ++index) {
+        DecodedPEM decoded;
+        decoded.type = pem_type_from_rust(ladybird_pem_bundle_type(bundle, index));
+        decoded.data = TRY(ByteBuffer::copy(ladybird_pem_bundle_data(bundle, index), ladybird_pem_bundle_size(bundle, index)));
+        TRY(pems.try_append(move(decoded)));
+    }
+    return pems;
+}
+
+ErrorOr<Vector<DecodedPEM>> decode_blocks(ReadonlyBytes data, bool decode_all, PemStatus& status)
+{
+    status = PemStatus::PemStatus_Ok;
+    auto* bundle = ladybird_pem_decode(data.data(), data.size(), decode_all, &status);
+    if (bundle == nullptr) {
+        if (status == PemStatus::PemStatus_TypeMismatch)
+            return Error::from_string_literal("PEM type mismatch");
+        return Error::from_string_literal("Failed to decode PEM: invalid base64");
+    }
+    PemBundleHandle handle { bundle };
+    return copy_blocks(bundle);
+}
+
 }
 
 DecodedPEM decode_pem(ReadonlyBytes data)
 {
-    GenericLexer lexer { data };
-    DecodedPEM decoded;
-    StringView header_type;
-
-    // FIXME: Parse multiple.
-    enum {
-        PreStartData,
-        Started,
-        Ended,
-    } state { PreStartData };
-    while (!lexer.is_eof()) {
-        switch (state) {
-        case PreStartData:
-            if (lexer.consume_specific("-----BEGIN "sv)) {
-                state = Started;
-                header_type = lexer.consume_until("-----"sv);
-            }
-            lexer.consume_line();
-            break;
-        case Started: {
-            if (lexer.consume_specific("-----END "sv)) {
-                state = Ended;
-
-                if (lexer.consume_until("-----"sv) != header_type) {
-                    dbgln("PEM type mismatch");
-                    return {};
-                }
-                lexer.consume_line();
-
-                decoded.type = pem_header_to_type(header_type);
-                break;
-            }
-            auto b64decoded = decode_base64(lexer.consume_line().trim_whitespace(TrimMode::Right));
-            if (b64decoded.is_error()) {
-                dbgln("Failed to decode PEM: {}", b64decoded.error().string_literal());
-                return {};
-            }
-            if (decoded.data.try_append(b64decoded.value().data(), b64decoded.value().size()).is_error()) {
-                dbgln("Failed to decode PEM, likely OOM condition");
-                return {};
-            }
-            break;
-        }
-        case Ended:
-            lexer.consume_all();
-            break;
-        default:
-            VERIFY_NOT_REACHED();
-        }
+    PemStatus status;
+    auto blocks = decode_blocks(data, false, status);
+    if (blocks.is_error()) {
+        dbgln("Failed to decode PEM: {}", blocks.error().string_literal());
+        return {};
     }
-
-    return decoded;
+    // Single-block mode always yields exactly one entry on success.
+    auto& pems = blocks.value();
+    if (pems.is_empty())
+        return {};
+    return move(pems.first());
 }
 
 ErrorOr<Vector<DecodedPEM>> decode_pems(ReadonlyBytes data)
 {
-    GenericLexer lexer { data };
-    Vector<DecodedPEM> pems;
-
-    DecodedPEM decoded;
-    StringView header_type;
-
-    enum {
-        Junk,
-        Parsing,
-    } state { Junk };
-    while (!lexer.is_eof()) {
-        switch (state) {
-        case Junk:
-            if (lexer.consume_specific("-----BEGIN "sv)) {
-                state = Parsing;
-                header_type = lexer.consume_until("-----"sv);
-            }
-            lexer.consume_line();
-            break;
-        case Parsing: {
-            if (lexer.consume_specific("-----END "sv)) {
-                state = Junk;
-
-                if (lexer.consume_until("-----"sv) != header_type) {
-                    return Error::from_string_literal("PEM type mismatch");
-                }
-                lexer.consume_line();
-
-                TRY(pems.try_append(decoded));
-                decoded = {};
-                header_type = {};
-                break;
-            }
-            auto b64decoded = TRY(decode_base64(lexer.consume_line().trim_whitespace(TrimMode::Right)));
-            TRY(decoded.data.try_append(b64decoded.data(), b64decoded.size()));
-            break;
-        }
-        default:
-            VERIFY_NOT_REACHED();
-        }
-    }
-
-    return pems;
+    PemStatus status;
+    return decode_blocks(data, true, status);
 }
 
 ErrorOr<ByteBuffer> encode_pem(ReadonlyBytes data, PEMType type)
 {
-    ByteBuffer encoded;
-    StringView block_start;
-    StringView block_end;
-
-    switch (type) {
-    case PEMType::Certificate:
-        block_start = "-----BEGIN CERTIFICATE-----\n"sv;
-        block_end = "-----END CERTIFICATE-----\n"sv;
-        break;
-    case PEMType::PrivateKey:
-        block_start = "-----BEGIN PRIVATE KEY-----\n"sv;
-        block_end = "-----END PRIVATE KEY-----\n"sv;
-        break;
-    case PEMType::RSAPrivateKey:
-        block_start = "-----BEGIN RSA PRIVATE KEY-----\n"sv;
-        block_end = "-----END RSA PRIVATE KEY-----\n"sv;
-        break;
-    case PEMType::PublicKey:
-        block_start = "-----BEGIN PUBLIC KEY-----\n"sv;
-        block_end = "-----END PUBLIC KEY-----\n"sv;
-        break;
-    case PEMType::RSAPublicKey:
-        block_start = "-----BEGIN RSA PUBLIC KEY-----\n"sv;
-        block_end = "-----END RSA PUBLIC KEY-----\n"sv;
-        break;
-    default:
-        VERIFY_NOT_REACHED();
-    }
-
-    auto b64encoded = TRY(encode_base64(data));
-
-    TRY(encoded.try_append(block_start.bytes()));
-
-    size_t to_read = 64;
-    for (size_t i = 0; i < b64encoded.bytes().size(); i += to_read) {
-        if (i + to_read > b64encoded.bytes().size())
-            to_read = b64encoded.bytes().size() - i;
-        TRY(encoded.try_append(b64encoded.bytes().slice(i, to_read)));
-        TRY(encoded.try_append("\n"sv.bytes()));
-    }
-
-    TRY(encoded.try_append(block_end.bytes()));
-
-    return encoded;
+    auto* buffer = ladybird_pem_encode(data.data(), data.size(), pem_type_to_rust(type));
+    VERIFY(buffer != nullptr);
+    PemBufferHandle handle { buffer };
+    return ByteBuffer::copy(ladybird_pem_buffer_data(buffer), ladybird_pem_buffer_size(buffer));
 }
 
 }
