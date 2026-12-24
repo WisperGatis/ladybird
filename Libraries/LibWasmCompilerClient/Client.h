@@ -7,16 +7,13 @@
 #pragma once
 
 #include <AK/Atomic.h>
-#include <AK/AtomicRefCounted.h>
-#include <AK/ConditionVariable.h>
 #include <AK/Function.h>
-#include <AK/HashMap.h>
-#include <AK/Mutex.h>
-#include <AK/Optional.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibIPC/ConnectionToServer.h>
 #include <WasmCompiler/WasmCompilerClientEndpoint.h>
 #include <WasmCompiler/WasmCompilerServerEndpoint.h>
+
+struct WasmCompilerRequests;
 
 namespace WasmCompilerClient {
 
@@ -29,25 +26,21 @@ public:
     using InitTransport = Messages::WasmCompilerServer::InitTransport;
 
     explicit Client(NonnullOwnPtr<IPC::Transport>);
+    ~Client();
 
     Core::AnonymousBuffer compile(Core::AnonymousBuffer const&);
 
     Function<void()> on_death;
 
 private:
-    struct PendingCompilation final : public AtomicRefCounted<PendingCompilation> {
-        Mutex mutex;
-        ConditionVariable condition { mutex };
-        Optional<Core::AnonymousBuffer> result;
-    };
-
     virtual void die() override;
     virtual void did_compile(u64 request_id, Core::AnonymousBuffer output) override;
 
     Atomic<u64> m_next_request_id { 0 };
 
-    Mutex m_pending_compilations_mutex;
-    HashMap<u64, NonnullRefPtr<PendingCompilation>> m_pending_compilations;
+    // Pending request bookkeeping lives in Rust (Libraries/LibWasmCompilerClient/Rust). Results are boxed
+    // Core::AnonymousBuffer objects owned by that table until a waiter takes them.
+    WasmCompilerRequests* m_requests { nullptr };
 };
 
 }

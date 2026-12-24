@@ -1124,6 +1124,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libwasmcompilerclient_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "ladybird_allocator",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libweb_content_blocker_rust"
 version = "0.1.0"
 dependencies = [
