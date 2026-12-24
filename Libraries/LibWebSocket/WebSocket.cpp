@@ -10,7 +10,7 @@
 #include <AK/Random.h>
 #include <AK/Utf8View.h>
 #include <LibCore/Timer.h>
-#include <LibCrypto/Hash/HashManager.h>
+#include <LibWebSocket/Generated/LibWebSocketRustFFI.h>
 #include <LibWebSocket/WebSocket.h>
 
 namespace WebSocket {
@@ -375,16 +375,16 @@ void WebSocket::read_server_handshake()
 
         if (header_name.equals_ignoring_ascii_case("Sec-WebSocket-Accept"sv)) {
             // 4. |Sec-WebSocket-Accept| should be base64(SHA1(|Sec-WebSocket-Key| + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-            auto expected_content = ByteString::formatted("{}258EAFA5-E914-47DA-95CA-C5AB0DC85B11", m_websocket_key);
-
-            Crypto::Hash::Manager hash;
-            hash.initialize(Crypto::Hash::HashKind::SHA1);
-            hash.update(expected_content);
-            auto expected_sha1 = hash.digest();
-            // FIXME: change to TRY() and make method fallible
-            auto expected_sha1_string = MUST(encode_base64({ expected_sha1.immutable_data(), expected_sha1.data_length() }));
-            if (!parts[1].trim_whitespace().equals_ignoring_ascii_case(expected_sha1_string)) {
-                fail_opening_handshake(ByteString::formatted("Server HTTP Handshake Header |Sec-Websocket-Accept| should be '{}', got '{}'. Failing connection.", expected_sha1_string, parts[1]));
+            // The SHA-1 and base64 work is done by the Rust crate in LibWebSocket/Rust.
+            u8 expected_accept_key[LADYBIRD_WEBSOCKET_ACCEPT_KEY_LENGTH];
+            auto const* key_bytes = reinterpret_cast<u8 const*>(m_websocket_key.characters());
+            if (!ladybird_websocket_compute_accept_key(key_bytes, m_websocket_key.length(), expected_accept_key)) {
+                fail_opening_handshake("Failed to compute the expected Sec-WebSocket-Accept value. Failing connection.");
+                return;
+            }
+            StringView expected_accept_key_string { reinterpret_cast<char const*>(expected_accept_key), LADYBIRD_WEBSOCKET_ACCEPT_KEY_LENGTH };
+            if (!parts[1].trim_whitespace().equals_ignoring_ascii_case(expected_accept_key_string)) {
+                fail_opening_handshake(ByteString::formatted("Server HTTP Handshake Header |Sec-Websocket-Accept| should be '{}', got '{}'. Failing connection.", expected_accept_key_string, parts[1]));
                 return;
             }
 
