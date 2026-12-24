@@ -28,6 +28,7 @@ members = [
     "Libraries/LibUnicode/Rust",
     "Libraries/LibURL/Rust",
     "Libraries/LibWakeLock/Rust",
+    "Libraries/LibWebSocket/Rust",
     "Libraries/LibWasm/Rust",
     "Libraries/LibWeb/ContentBlocker/Rust",
     "Libraries/LibWeb/Rust",

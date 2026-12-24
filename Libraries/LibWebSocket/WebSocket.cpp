@@ -10,7 +10,7 @@
 #include <AK/Random.h>
 #include <AK/Utf8View.h>
 #include <LibCore/Timer.h>
-#include <LibCrypto/Hash/HashManager.h>
+#include <LibWebSocket/Generated/LibWebSocketRustFFI.h>
 #include <LibWebSocket/WebSocket.h>
 
 namespace WebSocket {
@@ -375,16 +375,16 @@ void WebSocket::read_server_handshake()
 
         if (header_name.equals_ignoring_ascii_case("Sec-WebSocket-Accept"sv)) {
             // 4. |Sec-WebSocket-Accept| should be base64(SHA1(|Sec-WebSocket-Key| + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-            auto expected_content = ByteString::formatted("{}258EAFA5-E914-47DA-95CA-C5AB0DC85B11", m_websocket_key);
-
-            Crypto::Hash::Manager hash;
-            hash.initialize(Crypto::Hash::HashKind::SHA1);
-            hash.update(expected_content);
-            auto expected_sha1 = hash.digest();
-            // FIXME: change to TRY() and make method fallible
-            auto expected_sha1_string = MUST(encode_base64({ expected_sha1.immutable_data(), expected_sha1.data_length() }));
-            if (!parts[1].trim_whitespace().equals_ignoring_ascii_case(expected_sha1_string)) {
-                fail_opening_handshake(ByteString::formatted("Server HTTP Handshake Header |Sec-Websocket-Accept| should be '{}', got '{}'. Failing connection.", expected_sha1_string, parts[1]));
+            // The SHA-1 and base64 work is done by the Rust crate in LibWebSocket/Rust.
+            u8 expected_accept_key[LADYBIRD_WEBSOCKET_ACCEPT_KEY_LENGTH];
+            auto const* key_bytes = reinterpret_cast<u8 const*>(m_websocket_key.characters());
+            if (!ladybird_websocket_compute_accept_key(key_bytes, m_websocket_key.length(), expected_accept_key)) {
+                fail_opening_handshake("Failed to compute the expected Sec-WebSocket-Accept value. Failing connection.");
+                return;
+            }
+            StringView expected_accept_key_string { reinterpret_cast<char const*>(expected_accept_key), LADYBIRD_WEBSOCKET_ACCEPT_KEY_LENGTH };
+            if (!parts[1].trim_whitespace().equals_ignoring_ascii_case(expected_accept_key_string)) {
+                fail_opening_handshake(ByteString::formatted("Server HTTP Handshake Header |Sec-Websocket-Accept| should be '{}', got '{}'. Failing connection.", expected_accept_key_string, parts[1]));
                 return;
             }
 
@@ -622,84 +622,18 @@ void WebSocket::send_frame(WebSocket::OpCode op_code, ReadonlyBytes payload, boo
     VERIFY(m_impl);
     VERIFY(m_state == WebSocket::InternalState::Open);
 
-    ByteBuffer buf = MUST(ByteBuffer::create_uninitialized(1 + 9 + 4 + payload.size()));
-    size_t offset = 0;
-
-    u8 frame_head[1] = { (u8)((is_final ? 0x80 : 0x00) | ((u8)(op_code) & 0xf)) };
-    buf.overwrite(offset, frame_head, 1);
-    offset += 1;
     // Section 5.1 : a client MUST mask all frames that it sends to the server
-    bool has_mask = true;
-    // FIXME: If the payload has a size > size_t max on a 32-bit platform, we could
-    //     technically stream it via non-final packets. However, the size was already
-    //     truncated earlier in the call stack when stuffing into a ReadonlyBytes
-    if (payload.size() > NumericLimits<u16>::max()) {
-        // Send (the 'mask' flag + 127) + the 8-byte payload length
-        if constexpr (sizeof(size_t) >= 8) {
-            u8 payload_length[9] = {
-                (u8)((has_mask ? 0x80 : 0x00) | 127),
-                (u8)((payload.size() >> 56) & 0xff),
-                (u8)((payload.size() >> 48) & 0xff),
-                (u8)((payload.size() >> 40) & 0xff),
-                (u8)((payload.size() >> 32) & 0xff),
-                (u8)((payload.size() >> 24) & 0xff),
-                (u8)((payload.size() >> 16) & 0xff),
-                (u8)((payload.size() >> 8) & 0xff),
-                (u8)((payload.size() >> 0) & 0xff),
-            };
-            buf.overwrite(offset, payload_length, 9);
-            offset += 9;
-        } else {
-            u8 payload_length[9] = {
-                (u8)((has_mask ? 0x80 : 0x00) | 127),
-                0,
-                0,
-                0,
-                0,
-                (u8)((payload.size() >> 24) & 0xff),
-                (u8)((payload.size() >> 16) & 0xff),
-                (u8)((payload.size() >> 8) & 0xff),
-                (u8)((payload.size() >> 0) & 0xff),
-            };
-            buf.overwrite(offset, payload_length, 9);
-            offset += 9;
-        }
-    } else if (payload.size() >= 126) {
-        // Send (the 'mask' flag + 126) + the 2-byte payload length
-        u8 payload_length[3] = {
-            (u8)((has_mask ? 0x80 : 0x00) | 126),
-            (u8)((payload.size() >> 8) & 0xff),
-            (u8)((payload.size() >> 0) & 0xff),
-        };
-        buf.overwrite(offset, payload_length, 3);
-        offset += 3;
-    } else {
-        // Send the mask flag + the payload in a single byte
-        u8 payload_length[1] = {
-            (u8)((has_mask ? 0x80 : 0x00) | (u8)(payload.size() & 0x7f)),
-        };
-        buf.overwrite(offset, payload_length, 1);
-        offset += 1;
-    }
-    if (has_mask) {
-        // Section 10.3 :
-        // > Clients MUST choose a new masking key for each frame, using an algorithm
-        // > that cannot be predicted by end applications that provide data
-        u8 masking_key[4];
-        fill_with_random(masking_key);
-        buf.overwrite(offset, masking_key, 4);
-        offset += 4;
-        // Mask the payload
-        auto masked_payload = buf.span().slice(offset, payload.size());
-        for (size_t i = 0; i < payload.size(); ++i) {
-            masked_payload[i] = payload[i] ^ (masking_key[i % 4]);
-        }
-        offset += payload.size();
-    } else if (payload.size() > 0) {
-        buf.overwrite(offset, payload.data(), payload.size());
-        offset += payload.size();
-    }
-    m_impl->send(buf.span().slice(0, offset));
+    // Section 10.3 :
+    // > Clients MUST choose a new masking key for each frame, using an algorithm
+    // > that cannot be predicted by end applications that provide data
+    u8 masking_key[4];
+    fill_with_random(masking_key);
+
+    // The header and the masked payload are encoded by the Rust crate in LibWebSocket/Rust. The largest header is 14 bytes.
+    ByteBuffer buf = MUST(ByteBuffer::create_uninitialized(14 + payload.size()));
+    auto frame_size = ladybird_websocket_encode_frame(to_underlying(op_code), is_final, payload.data(), payload.size(), masking_key, buf.data(), buf.size());
+    VERIFY(frame_size > 0);
+    m_impl->send(buf.span().slice(0, frame_size));
 }
 
 void WebSocket::discard_connection()
