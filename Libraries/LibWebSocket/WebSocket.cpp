@@ -622,84 +622,18 @@ void WebSocket::send_frame(WebSocket::OpCode op_code, ReadonlyBytes payload, boo
     VERIFY(m_impl);
     VERIFY(m_state == WebSocket::InternalState::Open);
 
-    ByteBuffer buf = MUST(ByteBuffer::create_uninitialized(1 + 9 + 4 + payload.size()));
-    size_t offset = 0;
-
-    u8 frame_head[1] = { (u8)((is_final ? 0x80 : 0x00) | ((u8)(op_code) & 0xf)) };
-    buf.overwrite(offset, frame_head, 1);
-    offset += 1;
     // Section 5.1 : a client MUST mask all frames that it sends to the server
-    bool has_mask = true;
-    // FIXME: If the payload has a size > size_t max on a 32-bit platform, we could
-    //     technically stream it via non-final packets. However, the size was already
-    //     truncated earlier in the call stack when stuffing into a ReadonlyBytes
-    if (payload.size() > NumericLimits<u16>::max()) {
-        // Send (the 'mask' flag + 127) + the 8-byte payload length
-        if constexpr (sizeof(size_t) >= 8) {
-            u8 payload_length[9] = {
-                (u8)((has_mask ? 0x80 : 0x00) | 127),
-                (u8)((payload.size() >> 56) & 0xff),
-                (u8)((payload.size() >> 48) & 0xff),
-                (u8)((payload.size() >> 40) & 0xff),
-                (u8)((payload.size() >> 32) & 0xff),
-                (u8)((payload.size() >> 24) & 0xff),
-                (u8)((payload.size() >> 16) & 0xff),
-                (u8)((payload.size() >> 8) & 0xff),
-                (u8)((payload.size() >> 0) & 0xff),
-            };
-            buf.overwrite(offset, payload_length, 9);
-            offset += 9;
-        } else {
-            u8 payload_length[9] = {
-                (u8)((has_mask ? 0x80 : 0x00) | 127),
-                0,
-                0,
-                0,
-                0,
-                (u8)((payload.size() >> 24) & 0xff),
-                (u8)((payload.size() >> 16) & 0xff),
-                (u8)((payload.size() >> 8) & 0xff),
-                (u8)((payload.size() >> 0) & 0xff),
-            };
-            buf.overwrite(offset, payload_length, 9);
-            offset += 9;
-        }
-    } else if (payload.size() >= 126) {
-        // Send (the 'mask' flag + 126) + the 2-byte payload length
-        u8 payload_length[3] = {
-            (u8)((has_mask ? 0x80 : 0x00) | 126),
-            (u8)((payload.size() >> 8) & 0xff),
-            (u8)((payload.size() >> 0) & 0xff),
-        };
-        buf.overwrite(offset, payload_length, 3);
-        offset += 3;
-    } else {
-        // Send the mask flag + the payload in a single byte
-        u8 payload_length[1] = {
-            (u8)((has_mask ? 0x80 : 0x00) | (u8)(payload.size() & 0x7f)),
-        };
-        buf.overwrite(offset, payload_length, 1);
-        offset += 1;
-    }
-    if (has_mask) {
-        // Section 10.3 :
-        // > Clients MUST choose a new masking key for each frame, using an algorithm
-        // > that cannot be predicted by end applications that provide data
-        u8 masking_key[4];
-        fill_with_random(masking_key);
-        buf.overwrite(offset, masking_key, 4);
-        offset += 4;
-        // Mask the payload
-        auto masked_payload = buf.span().slice(offset, payload.size());
-        for (size_t i = 0; i < payload.size(); ++i) {
-            masked_payload[i] = payload[i] ^ (masking_key[i % 4]);
-        }
-        offset += payload.size();
-    } else if (payload.size() > 0) {
-        buf.overwrite(offset, payload.data(), payload.size());
-        offset += payload.size();
-    }
-    m_impl->send(buf.span().slice(0, offset));
+    // Section 10.3 :
+    // > Clients MUST choose a new masking key for each frame, using an algorithm
+    // > that cannot be predicted by end applications that provide data
+    u8 masking_key[4];
+    fill_with_random(masking_key);
+
+    // The header and the masked payload are encoded by the Rust crate in LibWebSocket/Rust. The largest header is 14 bytes.
+    ByteBuffer buf = MUST(ByteBuffer::create_uninitialized(14 + payload.size()));
+    auto frame_size = ladybird_websocket_encode_frame(to_underlying(op_code), is_final, payload.data(), payload.size(), masking_key, buf.data(), buf.size());
+    VERIFY(frame_size > 0);
+    m_impl->send(buf.span().slice(0, frame_size));
 }
 
 void WebSocket::discard_connection()
