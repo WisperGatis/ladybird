@@ -918,6 +918,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libimagedecoderclient_rust"
+version = "0.1.0"
+dependencies = [
+ "cbindgen",
+ "ladybird_allocator",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "libimagedecoders_rust"
 version = "0.1.0"
 dependencies = [
