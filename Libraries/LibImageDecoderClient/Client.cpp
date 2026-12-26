@@ -6,6 +6,7 @@
 
 #include <LibCore/AnonymousBuffer.h>
 #include <LibImageDecoderClient/Client.h>
+#include <LibImageDecoderClient/Generated/LibImageDecoderClientRustFFI.h>
 
 namespace ImageDecoderClient {
 
@@ -70,8 +71,8 @@ void Client::did_decode_image(i64 request_id, bool is_animated, u32 loop_count, 
 
     // The decoder parses untrusted data, so its replies are checked rather than trusted. Every frame has a duration,
     // even in a streaming decode, which sends the durations of all frames but only the first batch of bitmaps.
-    auto has_durations_for_bitmaps = session_id != 0 ? durations.size() >= bitmaps.size() : durations.size() == bitmaps.size();
-    if (bitmaps.is_empty() || !has_durations_for_bitmaps) {
+    // The count rules live in Libraries/LibImageDecoderClient/Rust/src/reply.rs.
+    if (!ladybird_image_decoder_reply_is_well_formed(session_id, bitmaps.size(), durations.size())) {
         dbgln("ImageDecoderClient: Malformed reply for request {}", request_id);
         promise->reject(Error::from_string_literal("Malformed image decoder reply"));
         return;
