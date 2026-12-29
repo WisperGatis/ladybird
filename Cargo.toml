@@ -31,6 +31,7 @@ members = [
     "Libraries/LibWakeLock/Rust",
     "Libraries/LibWebSocket/Rust",
     "Libraries/LibWasm/Rust",
+    "Libraries/LibWasmCompilerClient/Rust",
     "Libraries/LibWeb/ContentBlocker/Rust",
     "Libraries/LibWeb/Rust",
     "Libraries/LibWeb/HTML/Parser/Rust",
