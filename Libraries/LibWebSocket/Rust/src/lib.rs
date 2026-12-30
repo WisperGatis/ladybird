@@ -15,8 +15,10 @@ mod rust_demangle;
 #[path = "../../../RustPanic.rs"]
 mod rust_panic;
 
+mod frame;
 mod handshake;
 
+pub use frame::*;
 pub use handshake::*;
 
 #[cfg(test)]
