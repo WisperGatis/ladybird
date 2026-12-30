@@ -9,7 +9,6 @@
 
 #include <LibCore/Socket.h>
 #include <LibCrypto/Certificate/Certificate.h>
-#include <LibTLS/OpenSSLForward.h>
 
 // Owned by the Rust implementation in Rust/src/lib.rs.
 struct LibTlsConnection;
