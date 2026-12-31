@@ -18,7 +18,7 @@
 #include <LibCore/System.h>
 #include <LibHTTP/Cache/DiskCache.h>
 #include <LibIPC/SingleServer.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <RequestServer/CURL.h>
 #include <RequestServer/ConnectionFromClient.h>
 #include <RequestServer/ControlConnectionFromClient.h>
@@ -136,3 +136,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return event_loop.exec();
 }
+
+LADYBIRD_MAIN_ENTRY();

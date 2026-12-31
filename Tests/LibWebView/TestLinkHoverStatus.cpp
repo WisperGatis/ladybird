@@ -15,7 +15,7 @@
 #include <LibCore/StandardPaths.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibGfx/SystemTheme.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibWebCommon/HTML/VisibilityState.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebView/Application.h>
@@ -227,3 +227,5 @@ function navigate_frame() { frame.srcdoc = frame.getAttribute("srcdoc") + "<!-- 
     outln("PASS: a MouseLeave or a document replacement ends the link hover, and the next move over the link reports it again");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

@@ -13,7 +13,7 @@
 #include <LibCore/File.h>
 #include <LibGfx/Color.h>
 #include <LibGfx/Palette.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/DOM/Attr.h>
 #include <LibWeb/DOM/CharacterData.h>
@@ -360,3 +360,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

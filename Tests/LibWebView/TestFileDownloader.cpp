@@ -17,7 +17,7 @@
 #include <LibCore/System.h>
 #include <LibCore/Timer.h>
 #include <LibFileSystem/FileSystem.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibRequests/Request.h>
 #include <LibRequests/RequestClient.h>
 #include <LibThreading/Thread.h>
@@ -718,3 +718,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     outln("PASS");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

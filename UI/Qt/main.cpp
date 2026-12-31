@@ -5,7 +5,7 @@
  */
 
 #include <LibCore/GeolocationProvider.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BrowserProcess.h>
 #include <LibWebView/CrashReportStore.h>
@@ -146,3 +146,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return app->execute();
 }
+
+LADYBIRD_MAIN_ENTRY();

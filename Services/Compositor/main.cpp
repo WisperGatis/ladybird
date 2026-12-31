@@ -17,7 +17,7 @@
 #include <LibGfx/Font/FontDatabase.h>
 #include <LibGfx/SkiaBackendContext.h>
 #include <LibIPC/SingleServer.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
@@ -89,3 +89,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return event_loop.exec();
 }
+
+LADYBIRD_MAIN_ENTRY();

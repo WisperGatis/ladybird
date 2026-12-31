@@ -13,6 +13,7 @@
 #include <LibGfx/ImageFormats/PNGWriter.h>
 #include <LibGfx/ImageFormats/WebPSharedLossless.h>
 #include <LibGfx/ImageFormats/WebPWriter.h>
+#include <LibMain/Entry.h>
 
 using AnyBitmap = Variant<NonnullRefPtr<Gfx::Bitmap>, NonnullRefPtr<Gfx::CMYKBitmap>>;
 struct LoadedImage {
@@ -280,3 +281,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

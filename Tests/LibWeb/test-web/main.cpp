@@ -50,6 +50,7 @@
 #include <LibWebView/Utilities.h>
 
 #include <signal.h>
+#include <LibMain/Entry.h>
 
 namespace TestWeb {
 
@@ -1481,3 +1482,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return TestWeb::run_tests(theme, window_size);
 }
+
+LADYBIRD_MAIN_ENTRY();

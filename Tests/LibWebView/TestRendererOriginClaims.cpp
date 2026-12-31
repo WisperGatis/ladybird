@@ -12,7 +12,7 @@
 #include <LibCore/StandardPaths.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibGfx/SystemTheme.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/NavigationPopulationRequest.h>
 #include <LibWebCommon/Page/NavigationTarget.h>
@@ -115,3 +115,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     outln("PASS: renderers cannot start a navigation as another origin");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

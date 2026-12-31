@@ -97,6 +97,39 @@ unsafe fn write_errno(out_errno: *mut c_int) {
     }
 }
 
+// The process entry point. Every executable that links LibMain gets this main() and calls ladybird_main_entry(), which
+// the executable's ladybird_main() bridge defines in C++ (see LibMain/Entry.h). Not built for tests, where the test
+// harness supplies main().
+#[cfg(not(test))]
+unsafe extern "C" {
+    fn ladybird_main_entry(
+        argc: c_int,
+        argv: *mut *mut std::ffi::c_char,
+        rlimit_step: c_int,
+        rlimit_errno: c_int,
+    ) -> c_int;
+}
+
+/// # Safety
+///
+/// The C runtime calls this with the process arguments, so `argv` must point to `argc` valid strings followed by a
+/// null pointer.
+#[cfg(not(test))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn main(argc: c_int, argv: *mut *mut std::ffi::c_char) -> c_int {
+    libmain_set_time_zone();
+
+    // Raise the open file limit well above the platform default. Each decoded image is backed by its own shared-memory
+    // file descriptor, so a document with thousands of images (or many open tabs) otherwise exhausts the descriptor
+    // table. The result is handed to the C++ bridge, which reports a failure as a warning.
+    let mut errno: c_int = 0;
+    // SAFETY: errno is a valid, writable c_int.
+    let step = unsafe { libmain_raise_open_file_limit(65536, &raw mut errno) };
+
+    // SAFETY: the C++ bridge is linked into every executable that links LibMain, and it takes the arguments unchanged.
+    unsafe { ladybird_main_entry(argc, argv, step, errno) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

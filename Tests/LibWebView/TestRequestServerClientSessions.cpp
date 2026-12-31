@@ -14,7 +14,7 @@
 #include <LibCore/System.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibGfx/SystemTheme.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibRequests/RequestClient.h>
 #include <LibRequests/RequestControlClient.h>
 #include <LibWebView/Application.h>
@@ -152,3 +152,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     outln("PASS: RequestServer clients use the cookies of the browsing session they were created for");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

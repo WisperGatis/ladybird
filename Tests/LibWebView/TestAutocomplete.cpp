@@ -11,7 +11,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/StandardPaths.h>
 #include <LibFileSystem/FileSystem.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/Autocomplete.h>
 #include <LibWebView/AutocompleteService.h>
@@ -441,3 +441,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     outln("PASS: cancel_pending_query during query completion did not crash");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

@@ -5,7 +5,7 @@
  */
 
 #include <LibJS/ToolEntryPoints.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 
 #if !defined(AK_OS_WINDOWS) && !defined(AK_OS_ANDROID)
 #    include <editline/readline.h>
@@ -57,3 +57,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 #endif
     return JS::js_main(arguments.argc, arguments.argv, line_editor);
 }
+
+LADYBIRD_MAIN_ENTRY();
