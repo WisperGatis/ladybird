@@ -22,17 +22,47 @@ use std::ptr;
 
 use openssl_sys as ffi;
 
-// Declarations for OpenSSL symbols that openssl-sys does not expose under this version.
-unsafe extern "C" {
-    fn SSL_set1_host(ssl: *mut ffi::SSL, hostname: *const c_char) -> c_int;
-    fn SSL_has_pending(ssl: *const ffi::SSL) -> c_int;
-    fn ERR_error_string_n(error: std::ffi::c_ulong, buf: *mut c_char, len: usize);
-    fn SSL_CTX_load_verify_file(ctx: *mut ffi::SSL_CTX, file: *const c_char) -> c_int;
+// OpenSSL functions that openssl-sys does not expose. They are declared inside these helpers rather than at module
+// level, so cbindgen does not export their OpenSSL types into the C header.
+unsafe fn ssl_set1_host(ssl: *mut ffi::SSL, hostname: *const c_char) -> c_int {
+    unsafe extern "C" {
+        fn SSL_set1_host(ssl: *mut ffi::SSL, hostname: *const c_char) -> c_int;
+    }
+    // SAFETY: The caller passes a valid SSL object and a NUL-terminated hostname.
+    unsafe { SSL_set1_host(ssl, hostname) }
+}
+
+unsafe fn ssl_has_pending(ssl: *const ffi::SSL) -> c_int {
+    unsafe extern "C" {
+        fn SSL_has_pending(ssl: *const ffi::SSL) -> c_int;
+    }
+    // SAFETY: The caller passes a valid SSL object.
+    unsafe { SSL_has_pending(ssl) }
+}
+
+unsafe fn err_error_string_n(error: std::ffi::c_ulong, buffer: *mut c_char, length: usize) {
+    unsafe extern "C" {
+        fn ERR_error_string_n(error: std::ffi::c_ulong, buffer: *mut c_char, length: usize);
+    }
+    // SAFETY: The caller passes a buffer valid for `length` bytes.
+    unsafe { ERR_error_string_n(error, buffer, length) }
+}
+
+unsafe fn ssl_ctx_load_verify_file(ctx: *mut ffi::SSL_CTX, file: *const c_char) -> c_int {
+    unsafe extern "C" {
+        fn SSL_CTX_load_verify_file(ctx: *mut ffi::SSL_CTX, file: *const c_char) -> c_int;
+    }
+    // SAFETY: The caller passes a valid context and a NUL-terminated path.
+    unsafe { SSL_CTX_load_verify_file(ctx, file) }
 }
 
 #[cfg(windows)]
-unsafe extern "C" {
-    fn SSL_CTX_load_verify_store(ctx: *mut ffi::SSL_CTX, uri: *const c_char) -> c_int;
+unsafe fn ssl_ctx_load_verify_store(ctx: *mut ffi::SSL_CTX, uri: *const c_char) -> c_int {
+    unsafe extern "C" {
+        fn SSL_CTX_load_verify_store(ctx: *mut ffi::SSL_CTX, uri: *const c_char) -> c_int;
+    }
+    // SAFETY: The caller passes a valid context and a NUL-terminated URI.
+    unsafe { SSL_CTX_load_verify_store(ctx, uri) }
 }
 
 #[repr(i32)]
@@ -89,7 +119,7 @@ unsafe fn capture_openssl_errors(conn: &mut LibTlsConnection) {
         }
         let mut buffer = [0 as c_char; 256];
         // SAFETY: The buffer is valid for the length passed.
-        unsafe { ERR_error_string_n(code, buffer.as_mut_ptr(), buffer.len()) };
+        unsafe { err_error_string_n(code, buffer.as_mut_ptr(), buffer.len()) };
         // SAFETY: ERR_error_string_n writes a NUL-terminated string.
         let line = unsafe { CStr::from_ptr(buffer.as_ptr()) };
         conn.openssl_errors.extend_from_slice(line.to_bytes());
@@ -140,17 +170,17 @@ unsafe fn setup(
 
         if !root_certificates_path.is_null() {
             // The C++ code ignored the result of this call, so it is ignored here too.
-            SSL_CTX_load_verify_file(conn.ctx, root_certificates_path);
+            ssl_ctx_load_verify_file(conn.ctx, root_certificates_path);
         } else {
             // Use the default trusted certificate store.
             #[cfg(windows)]
-            let verify_result = SSL_CTX_load_verify_store(conn.ctx, c"org.openssl.winstore://".as_ptr());
+            let verify_result = ssl_ctx_load_verify_store(conn.ctx, c"org.openssl.winstore://".as_ptr());
             #[cfg(not(windows))]
             let verify_result = ffi::SSL_CTX_set_default_verify_paths(conn.ctx);
             if verify_result != 1 {
                 capture_openssl_errors_for_setup(conn);
                 #[cfg(windows)]
-                return Err(c"SSL_CTX_load_verify_store(ssl_ctx, \"org.openssl.winstore://\") failed");
+                return Err(c"ssl_ctx_load_verify_store(ssl_ctx, \"org.openssl.winstore://\") failed");
                 #[cfg(not(windows))]
                 return Err(c"SSL_CTX_set_default_verify_paths(ssl_ctx) failed");
             }
@@ -175,9 +205,9 @@ unsafe fn setup(
         }
 
         // Ensure we check that the server has supplied a certificate for the hostname that we were expecting.
-        if SSL_set1_host(conn.ssl, host) != 1 {
+        if ssl_set1_host(conn.ssl, host) != 1 {
             capture_openssl_errors_for_setup(conn);
-            return Err(c"SSL_set1_host(ssl, host.characters()) failed");
+            return Err(c"ssl_set1_host(ssl, host.characters()) failed");
         }
 
         let bio = ffi::BIO_new_socket(fd, 0);
@@ -405,7 +435,7 @@ pub unsafe extern "C" fn libtls_connection_has_pending(
         if ssl.is_null() {
             return false;
         }
-        *out_has_pending = SSL_has_pending(ssl) != 0;
+        *out_has_pending = ssl_has_pending(ssl) != 0;
         true
     }
 }
