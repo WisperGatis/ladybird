@@ -9,13 +9,10 @@ import_rust_crate(
 )
 test_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME libwakelock_rust)
 
-set(SOURCES
-    DisplaySleepInhibitor.cpp
-)
-
-ladybird_lib(LibWakeLock wakelock)
-target_link_libraries(LibWakeLock PRIVATE libwakelock_rust)
+# LibWakeLock has no C++ translation units. DisplaySleepInhibitor.h wraps the Rust crate in inline functions.
+add_library(LibWakeLock INTERFACE)
+target_link_libraries(LibWakeLock INTERFACE libwakelock_rust)
 
 if (APPLE)
-    target_link_libraries(LibWakeLock PRIVATE "-framework CoreFoundation" "-framework IOKit")
+    target_link_libraries(LibWakeLock INTERFACE "-framework CoreFoundation" "-framework IOKit")
 endif()
