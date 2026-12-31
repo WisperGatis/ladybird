@@ -11,7 +11,7 @@
 #include <LibCore/Platform/ThreadQoS.h>
 #include <LibCore/Process.h>
 #include <LibIPC/SingleServer.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <WasmCompiler/Compiler.h>
 #include <WasmCompiler/ConnectionFromClient.h>
 #include <WasmCompiler/Sandbox.h>
@@ -56,3 +56,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return event_loop.exec();
 }
+
+LADYBIRD_MAIN_ENTRY();

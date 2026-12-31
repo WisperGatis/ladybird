@@ -8,7 +8,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/Socket.h>
 #include <LibDNS/Resolver.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibTLS/TLSv12.h>
 
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
@@ -141,3 +141,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return loop.exec();
 }
+
+LADYBIRD_MAIN_ENTRY();

@@ -19,8 +19,10 @@ struct Arguments {
     Span<StringView> strings;
 };
 
-int return_code_for_errors();
-void set_return_code_for_errors(int);
+// The exit code used when a tool reports an error. The state is kept in the Rust crate, and the definitions are in
+// LibMain/Entry.h.
+inline int return_code_for_errors();
+inline void set_return_code_for_errors(int);
 
 }
 

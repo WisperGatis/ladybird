@@ -7,7 +7,7 @@
 #include <AK/LexicalPath.h>
 #include <LibCore/Process.h>
 #include <LibCore/System.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
@@ -19,3 +19,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     auto process = TRY(Core::Process::spawn(TEST_JS_PYTHON ""sv, runner_arguments.span()));
     return process.wait_for_termination();
 }
+
+LADYBIRD_MAIN_ENTRY();

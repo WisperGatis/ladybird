@@ -29,7 +29,7 @@
 #if defined(AK_OS_WINDOWS)
 #    include <AK/Windows.h>
 #endif
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibWasm/AbstractMachine/AbstractMachine.h>
 #include <LibWasm/AbstractMachine/BytecodeInterpreter.h>
 #include <LibWasm/AbstractMachine/Validator.h>
@@ -1261,3 +1261,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

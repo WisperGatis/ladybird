@@ -15,7 +15,7 @@
 #include <LibGfx/SystemTheme.h>
 #include <LibHTTP/Cookie/Cookie.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/FileAPI/SerializedBlobURLEntry.h>
 #include <LibWebView/Application.h>
@@ -166,3 +166,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     outln("PASS: renderers cannot read, store or update cookies the way HTTP responses and WebDriver do, nor reach another origin's cookies or blob URL entries");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

@@ -5,9 +5,11 @@
  */
 
 #include <LibJS/ToolEntryPoints.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 
 ErrorOr<int> ladybird_main(Main::Arguments arguments)
 {
     return JS::test262_runner_main(arguments.argc, arguments.argv);
 }
+
+LADYBIRD_MAIN_ENTRY();

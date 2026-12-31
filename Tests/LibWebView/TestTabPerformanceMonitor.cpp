@@ -15,7 +15,7 @@
 #include <LibCore/Timer.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibGfx/SystemTheme.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibRequests/RequestControlClient.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/HeadlessWebView.h>
@@ -105,3 +105,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     outln("Tab performance sampling, asynchronous pushes and re-enabling passed.");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

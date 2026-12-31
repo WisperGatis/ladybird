@@ -20,7 +20,7 @@
 #include <LibCore/TCPServer.h>
 #include <LibCrypto/Hash/SHA2.h>
 #include <LibFileSystem/FileSystem.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/CrashReportReview.h>
 
@@ -343,3 +343,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     outln("PASS: Crash reports reach the report server in the format it expects");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

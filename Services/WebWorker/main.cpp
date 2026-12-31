@@ -18,7 +18,7 @@
 #include <LibIPC/Transport.h>
 #include <LibIPC/TransportHandle.h>
 #include <LibImageDecoderClient/Client.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibMediaClient/Client.h>
 #include <LibRequests/RequestClient.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
@@ -179,3 +179,5 @@ static ErrorOr<void> connect_to_image_decoder(IPC::TransportHandle const& handle
         Web::Platform::ImageCodecPlugin::install(*new Web::Platform::RemoteImageCodecPlugin(move(new_client)));
     return {};
 }
+
+LADYBIRD_MAIN_ENTRY();

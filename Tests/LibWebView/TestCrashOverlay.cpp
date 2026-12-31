@@ -13,7 +13,7 @@
 #include <LibCore/StandardPaths.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibGfx/SystemTheme.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/HeadlessWebView.h>
@@ -143,3 +143,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     outln("PASS: native crash overlay state, reload and history");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

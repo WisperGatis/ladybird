@@ -9,7 +9,7 @@
 #include <LibCore/ArgsParser.h>
 #include <LibCore/File.h>
 #include <LibFileSystem/FileSystem.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibURL/Parser.h>
 #include <LibURL/URL.h>
 #include <LibXML/DOM/Document.h>
@@ -547,3 +547,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();

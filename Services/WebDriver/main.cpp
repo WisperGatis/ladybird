@@ -15,7 +15,7 @@
 #include <LibCore/System.h>
 #include <LibCore/TCPServer.h>
 #include <LibFileSystem/FileSystem.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibWebCommon/WebDriver/Capabilities.h>
 #include <LibWebCommon/WebView/SiteIsolation.h>
 #include <LibWebCommon/WebView/Utilities.h>
@@ -241,3 +241,5 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     return result;
 }
+
+LADYBIRD_MAIN_ENTRY();

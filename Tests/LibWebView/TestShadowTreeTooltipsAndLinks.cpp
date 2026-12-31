@@ -14,7 +14,7 @@
 #include <LibCore/StandardPaths.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibGfx/SystemTheme.h>
-#include <LibMain/Main.h>
+#include <LibMain/Entry.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/VisibilityState.h>
 #include <LibWebCommon/Page/InputEvent.h>
@@ -260,3 +260,5 @@ document.getElementById("carriage-returns").setAttribute("title", "One\r\nTwo\rT
     outln("PASS: titles and links apply across shadow trees and slots, and an empty title is no advisory information");
     return 0;
 }
+
+LADYBIRD_MAIN_ENTRY();
